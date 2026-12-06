@@ -60,6 +60,7 @@ const PRODUCT_BASE: Product = {
   brand: '',
   categoryId: '',
   priceNum: 0,
+  imageScale: undefined,
   description: { ar: '', he: '' },
   notes: { ar: EMPTY_NOTES, he: EMPTY_NOTES },
   longevity: { ar: '', he: '' },
@@ -96,6 +97,8 @@ function normProduct(raw: unknown): Product | null {
   p.brand = str(p.brand)
   p.categoryId = str(p.categoryId)
   p.image = typeof p.image === 'string' && p.image ? p.image : undefined
+  const imageScale = Number(p.imageScale)
+  p.imageScale = Number.isFinite(imageScale) && imageScale > 0 ? clamp(imageScale, 0.5, 3, 1) : undefined
   p.variant = p.variant === 1 || p.variant === 2 ? p.variant : 0
   p.intensity = Math.round(clamp(p.intensity, 1, 5, 3))
   p.priceNum = clamp(p.priceNum, 0, 1e9, 0)
@@ -143,6 +146,8 @@ function normSettings(s: Settings): Settings {
       ar: s.announcements.ar.filter((x) => typeof x === 'string'),
       he: s.announcements.he.filter((x) => typeof x === 'string'),
     },
+    announcementBarVisible: s.announcementBarVisible !== false,
+    announcementSpeed: clamp(s.announcementSpeed, 8, 120, 32),
     heroBg: {
       type: s.heroBg.type === 'image' ? 'image' : 'video',
       video: str(s.heroBg.video),

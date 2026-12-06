@@ -24,6 +24,8 @@ export interface Product {
   hidden?: boolean
   soldOut?: boolean
   image?: string
+  /**حجم الصورة داخل مربعها (1 = الحجم الطبيعي، يمكن التكبير/التصغير) */
+  imageScale?: number
   description: LText
   notes: { ar: Notes; he: Notes }
   longevity: LText
@@ -124,6 +126,10 @@ export interface Settings {
   pin: string
   /**شعارات الماركات (مفتاحها اسم الماركة) — تظهر في شريط الماركات بدل الحرف */
   brandLogos?: Record<string, string>
+  /**إظهار الشريط العلوي المتحرك (الافتراضي true) */
+  announcementBarVisible?: boolean
+  /**مدة دورة الحركة بالثواني (الأصغر أسرع، الافتراضي 32) */
+  announcementSpeed?: number
   /**عرض الأقسام: rail = جانبي، grid = شبكة 4 أعمدة */
   layouts?: Record<string, 'rail' | 'grid'>
   /**إظهار/إخفاء قسم من أقسام المتجر */

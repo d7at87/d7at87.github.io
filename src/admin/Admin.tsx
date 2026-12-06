@@ -585,9 +585,14 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
           <div className="border border-ink-950/10 bg-white p-4 md:col-span-2">
             <p className="mb-3 text-xs font-bold text-ink-700">صورة المنتج (اختياري — إن لم ترفع تُستخدم الزجاجة المرسومة)</p>
             <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-              <div className="h-32 w-24 shrink-0 bg-ivory-100 ring-1 ring-ink-950/10">
+              <div className="h-32 w-24 shrink-0 overflow-hidden bg-ivory-100 ring-1 ring-ink-950/10">
                 {imgURL ? (
-                  <img src={imgURL} alt="" className="h-full w-full object-contain" />
+                  <img
+                    src={imgURL}
+                    alt=""
+                    className="h-full w-full object-contain"
+                    style={{ transform: `scale(${p.imageScale ?? 1})`, transformOrigin: 'center' }}
+                  />
                 ) : (
                   <BottleSVG variant={p.variant} accent={p.colors.accent} liquid={p.colors.liquid} className="h-full w-full" />
                 )}
@@ -623,6 +628,33 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
                   </button>
                 )}
                 <RemoveBgButton image={p.image} onDone={(id) => set('image', id)} />
+              </div>
+              <div className="w-full sm:w-56">
+                <label className="flex items-center justify-between text-[11px] font-bold text-ink-600">
+                  <span>حجم الصورة داخل المربع</span>
+                  <span>{(p.imageScale ?? 1).toLocaleString('ar-EG', { maximumFractionDigits: 2 })}x</span>
+                </label>
+                <div className="mt-1 flex items-center gap-2">
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={3}
+                    step={0.05}
+                    value={p.imageScale ?? 1}
+                    disabled={!p.image}
+                    onChange={(e) => set('imageScale', Number(e.target.value))}
+                    className="w-full accent-[#8b6914]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => set('imageScale', undefined)}
+                    disabled={!p.image || p.imageScale == null || p.imageScale === 1}
+                    className="shrink-0 border border-ink-950/20 px-2 py-1 text-[10px] font-bold text-ink-700 transition hover:bg-ink-950 hover:text-ivory-50 disabled:opacity-30"
+                  >
+                    إعادة ضبط
+                  </button>
+                </div>
+                <p className="mt-1 text-[10px] leading-4 text-ink-500">يكبّر أو يصغّر الصورة داخل المربع دون تغيير الملف الأصلي. يظهر في البطاقة والنافذة.</p>
               </div>
             </div>
             <p className="mt-2 text-[11px] text-ink-500">تُضغط الصورة تلقائياً وتُحفظ في جهازك — تظهر بدل الزجاجة المرسومة. زر «إزالة الخلفية» يعمل تلقائياً وينتج صورة شفافة.</p>
@@ -2761,7 +2793,33 @@ function SettingsTab() {
         <LPair label="العنوان" value={s.address} onChange={(v) => patchSettings({ address: v })} />
       </Card>
 
-      <Card title="شريط الإعلانات (سطر لكل رسالة)">
+      <Card title="الشريط العلوي المتحرك">
+        <SRow label="إظهار الشريط">
+          <label className="flex items-center gap-2 text-xs font-bold text-ink-700">
+            <input
+              type="checkbox"
+              checked={s.announcementBarVisible !== false}
+              onChange={(e) => patchSettings({ announcementBarVisible: e.target.checked })}
+              className="size-4 accent-[#8b6914]"
+            />
+            تشغيل الشريط العلوي المتحرك
+          </label>
+        </SRow>
+        <SRow label="سرعة الحركة (ثانية)">
+          <input
+            type="number"
+            min={8}
+            max={120}
+            value={s.announcementSpeed ?? 32}
+            onChange={(e) => patchSettings({ announcementSpeed: Math.max(8, Math.min(120, Number(e.target.value) || 32)) })}
+            className={inp}
+            dir="ltr"
+          />
+          <p className="mt-1 text-[11px] text-ink-500">الأصغر أسرع. الافتراضي 32 ثانية للدورة الكاملة.</p>
+        </SRow>
+        <p className="mb-2 text-[11px] text-ink-500">
+          اكتب رسالة لكل سطر. الأسطر الفارغة تُتجاهل. يظهر الشريط تحت الرأس ويختفي عند التمرير لأسفل، ويعود عند الرجوع لأعلى.
+        </p>
         <div className="grid gap-2 md:grid-cols-2">
           <textarea value={s.announcements.ar.join('\n')} onChange={(e) => patchSettings({ announcements: { ...s.announcements, ar: e.target.value.split('\n') } })} rows={4} className={inp} placeholder="العربية" />
           <textarea value={s.announcements.he.join('\n')} onChange={(e) => patchSettings({ announcements: { ...s.announcements, he: e.target.value.split('\n') } })} rows={4} dir="auto" className={inp} placeholder="עברית" />

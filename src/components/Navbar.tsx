@@ -47,6 +47,10 @@ export default function Navbar({ cartCount, onCartOpen }: Props) {
 
   const showSteps = (isIOSDevice() ? t('iosHow') : t('andHow')).split('|')
 
+  const messages = settings.announcements[lang].map((a) => a.trim()).filter(Boolean)
+  const showBar = settings.announcementBarVisible !== false && messages.length > 0
+  const speed = Math.max(8, Math.min(120, settings.announcementSpeed ?? 32))
+
   return (
     <>
       <header
@@ -54,19 +58,21 @@ export default function Navbar({ cartCount, onCartOpen }: Props) {
           scrolled ? 'bg-ivory-50/90 shadow-[0_8px_30px_rgba(20,17,11,0.08)] backdrop-blur-xl' : 'bg-transparent'
         }`}
       >
-        <div
-          className={`overflow-hidden bg-ink-950 text-ivory-100 transition-all duration-300 ${
-            scrolled ? 'max-h-0' : 'max-h-10'
-          }`}
-        >
-          <div className="marquee flex w-max items-center gap-14 py-1.5">
-            {[...settings.announcements[lang], ...settings.announcements[lang]].map((a, i) => (
-              <span key={i} className="eyebrow whitespace-nowrap">
-                {a}
-              </span>
-            ))}
+        {showBar && (
+          <div
+            className={`overflow-hidden bg-ink-950 text-ivory-100 transition-all duration-300 ${
+              scrolled ? 'max-h-0' : 'max-h-10'
+            }`}
+          >
+            <div className="marquee flex w-max items-center gap-14 py-1.5" style={{ animationDuration: `${speed}s` }}>
+              {[...messages, ...messages].map((a, i) => (
+                <span key={i} className="eyebrow whitespace-nowrap">
+                  {a}
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
           <a
