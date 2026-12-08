@@ -53,6 +53,7 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.5 }}
             onClick={onClose}
             className="fixed inset-0 z-50 bg-ink-950/50 backdrop-blur-sm"
           />
@@ -60,7 +61,7 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+            transition={{ type: 'tween', ease: [0.22, 1, 0.36, 1], duration: 0.65 }}
             className="fixed inset-y-0 start-0 z-50 flex w-full max-w-md flex-col border-e border-ink-950/10 bg-ivory-50 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b hairline p-5">
@@ -103,6 +104,7 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
                       layout
                       initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                       className="flex gap-4 bg-white p-3 ring-1 ring-ink-950/10"
                     >
                       <div className="h-24 w-16 shrink-0 bg-ivory-100">
@@ -196,12 +198,11 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
                   {t('checkout')} <ArrowLeft size={16} />
                 </a>
                 <a
-                  href={`https://wa.me/${wa}?text=${waText}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 flex w-full items-center justify-center gap-2 bg-[#25D366] py-3 text-sm font-bold text-white transition hover:brightness-110"
+                  href="#collection"
+                  onClick={onClose}
+                  className="mt-2 flex w-full items-center justify-center gap-2 border border-ink-950 bg-transparent py-3 text-sm font-bold text-ink-950 transition hover:bg-ink-950 hover:text-ivory-50"
                 >
-                  <WhatsAppIcon className="size-4" /> {t('viaWA')}
+                  {t('continueShopping')}
                 </a>
                 <p className="mt-3 text-center text-[11px] text-ink-500">{t('waNote')}</p>
               </div>

@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { ArrowLeft } from 'lucide-react'
 import { useSite } from '../cms/store'
+import { productCategoryIds } from '../cms/product'
 import BottleSVG from './BottleSVG'
 
 interface Props {
@@ -11,7 +12,7 @@ export default function FamilyTiles({ onPick }: Props) {
   const { L, data } = useSite()
   const f = data.content.families
 
-  const count = (id: string) => data.products.filter((p) => p.categoryId === id && !p.hidden).length
+  const count = (id: string) => data.products.filter((p) => productCategoryIds(p).includes(id) && !p.hidden).length
 
   return (
     <section className="mx-auto max-w-7xl px-6 pt-24">

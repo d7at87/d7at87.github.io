@@ -1,5 +1,6 @@
 import { useSite } from '../../cms/store'
 import type { Product } from '../../cms/types'
+import { hasExplicitPlacements, inPlacement, productCategoryIds, type PlacementKey } from '../../cms/product'
 import { categoryHref } from '../../catalog'
 import { RamCard, RamDivider, RamLayout, RamViewAll, useStoreSection } from './RamParts'
 
@@ -27,12 +28,31 @@ function dedupeFill(list: Product[], pool: Product[], min: number): Product[] {
   return out
 }
 
+/**
+ * منتجات قسم: إذا استخدم المدير اختيار الأقسام الصريح، تظهر المنتجات المعيّنة للقسم فقط؛
+ * وإلا تُستكمل تلقائياً بالمنتجات المناسبة.
+ */
+function sectionItems(
+  visible: Product[],
+  key: PlacementKey,
+  fallbackPick: (list: Product[]) => Product[],
+  max: number,
+): Product[] {
+  // منتجات عيّنها المدير صراحةً لهذا القسم
+  const explicitlyAssigned = visible.filter((p) => hasExplicitPlacements(p) && p.placements?.includes(key))
+  if (explicitlyAssigned.length > 0) return explicitlyAssigned.slice(0, max)
+
+  // المنتجات التي لم يختر لها أقساماً يمكن أن تظهر تلقائياً؛ المنتجات المعيّنة لأقسام أخرى لا تُملأ هنا
+  const autoPool = visible.filter((p) => !hasExplicitPlacements(p))
+  if (autoPool.length === 0) return []
+  return dedupeFill(fallbackPick(autoPool), autoPool, Math.min(4, max)).slice(0, max)
+}
+
 export function OnSaleRow({ onSelect, onAdd }: RowProps) {
   const { data, t } = useSite()
   const section = useStoreSection('onSale', 'grid')
   const visible = data.products.filter((p) => !p.hidden)
-  const sale = visible.filter((p) => Boolean(p.oldPriceNum) && p.priceNum < p.oldPriceNum!)
-  const items = dedupeFill(sale, visible, 4).slice(0, 12)
+  const items = sectionItems(visible, 'offers', (list) => list.filter((p) => inPlacement(p, 'offers')), 12)
   if (!section.visible || items.length === 0) return null
 
   return (
@@ -60,19 +80,18 @@ export default function ProductRows({ onSelect, onAdd }: RowProps) {
   const firstCat = data.categories[0]?.id ?? ''
   const lastCat = data.categories[data.categories.length - 1]?.id ?? ''
 
-  const testers = visible.filter((p) => /tester|تستر/i.test(p.latin) || /تستر/i.test(p.name.ar))
-  const fresh = visible.filter((p) => p.isNew)
-  const best = visible.filter((p) => p.isBestSeller)
-  const gifts = visible.filter((p) => /gift|set|coffret/i.test(p.latin) || /هدية|مجموعة/i.test(p.name.ar))
-  const arabic = visible.filter((p) => p.categoryId === firstCat)
-  const niche = visible.filter((p) => p.priceNum >= 400 || p.categoryId === lastCat)
+  const testers = (list: Product[]) =>
+    list.filter((p) => /tester|تستر/i.test(p.latin) || /تستر/i.test(p.name.ar))
+  const arabic = (list: Product[]) => list.filter((p) => (firstCat ? productCategoryIds(p).includes(firstCat) : false))
+  const niche = (list: Product[]) => list.filter((p) => p.priceNum >= 400 || (lastCat ? productCategoryIds(p).includes(lastCat) : false))
+  const gifts = (list: Product[]) => list.filter((p) => /gift|set|coffret/i.test(p.latin) || /هدية|مجموعة/i.test(p.name.ar))
 
   const allRows: Row[] = [
     {
       key: 'testers',
       title: t('testers'),
       href: '#/collections',
-      items: testers.slice(0, 4),
+      items: sectionItems(visible, 'testers', testers, 4),
       heading: 'bold',
       badge: lang === 'ar' ? 'تستر' : 'Tester',
       badgeClass: 'rm-badge-tester',
@@ -81,35 +100,35 @@ export default function ProductRows({ onSelect, onAdd }: RowProps) {
       key: 'new',
       title: t('newArrivals'),
       href: '#/collections/new',
-      items: dedupeFill(fresh, visible, 4).slice(0, 4),
+      items: sectionItems(visible, 'new', (list) => list.filter((p) => inPlacement(p, 'new')), 4),
       heading: 'light',
     },
     {
       key: 'best',
       title: t('bestSellers'),
       href: '#/collections/best',
-      items: dedupeFill(best, visible, 4).slice(0, 4),
+      items: sectionItems(visible, 'best', (list) => list.filter((p) => inPlacement(p, 'best')), 4),
       heading: 'light',
     },
     {
       key: 'gifts',
       title: t('giftSets'),
       href: '#/collections',
-      items: dedupeFill(gifts, visible, 4).slice(0, 4),
+      items: sectionItems(visible, 'gifts', gifts, 4),
       heading: 'light',
     },
     {
       key: 'arabic',
       title: t('arabicPerfumes'),
       href: firstCat ? categoryHref(firstCat) : '#/collections',
-      items: dedupeFill(arabic, visible, 4).slice(0, 4),
+      items: sectionItems(visible, 'arabic', arabic, 4),
       heading: 'light',
     },
     {
       key: 'niche',
       title: t('nichePerfumes'),
       href: '#/collections',
-      items: dedupeFill(niche, visible, 4).slice(0, 4),
+      items: sectionItems(visible, 'niche', niche, 4),
       heading: 'light',
     },
   ]

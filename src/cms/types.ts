@@ -24,8 +24,18 @@ export interface Product {
   hidden?: boolean
   soldOut?: boolean
   image?: string
+  /** صور إضافية تظهر في معرض نافذة المنتج (الصورة الرئيسية تبقى image) */
+  images?: string[]
   /**حجم الصورة داخل مربعها (1 = الحجم الطبيعي، يمكن التكبير/التصغير) */
   imageScale?: number
+  /** contain = الصورة كاملة، cover = ملء المربع بلا حواف (قد يُقص) */
+  imageFit?: 'contain' | 'cover'
+  /** تصنيفات إضافية غير التصنيف الرئيسي */
+  categoryIds?: string[]
+  /** perfume = عطر (تظهر النوتات)، other = منتج آخر مثل مزيل العرق */
+  kind?: 'perfume' | 'other'
+  /** الأقسام التي يظهر فيها المنتج في الواجهة — إن كانت فارغة تُستخدم القواعد التلقائية */
+  placements?: string[]
   description: LText
   notes: { ar: Notes; he: Notes }
   longevity: LText
@@ -97,16 +107,12 @@ export interface Content {
   stats: { items: { title: LText; desc: LText }[] }
   footer: {
     about: LText
-    newsTitle: LText
-    newsPh: LText
-    newsOk: LText
-    newsErr: LText
     rights: LText
-    colServices: LText
-    colMaison: LText
-    colNews: LText
-    terms: LText
-    privacy: LText
+    colServices?: LText
+    colMaison?: LText
+    colNews?: LText
+    terms?: LText
+    privacy?: LText
   }
 }
 
@@ -117,6 +123,8 @@ export interface Settings {
   whatsapp: string
   email: string
   phone: string
+  /** رابط صفحة فيسبوك في الفوتر */
+  facebook?: string
   address: LText
   announcements: { ar: string[]; he: string[] }
   heroBg: { type: 'video' | 'image'; video: string; image: string }

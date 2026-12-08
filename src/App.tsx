@@ -116,7 +116,7 @@ function Shell() {
             <BrandSlider />
             <OnSaleRow onSelect={setSelected} onAdd={addToCart} />
             <div id="maison" className="scroll-mt-20">
-              <FeaturedCollections />
+              <FeaturedCollections onSelect={setSelected} onAdd={addToCart} />
             </div>
             <ShopByPrice />
             <div id="services" className="scroll-mt-20">

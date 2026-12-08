@@ -30,10 +30,11 @@ import {
 } from 'lucide-react'
 import type { Category, Content, LText, Product } from '../cms/types'
 import { useSite } from '../cms/store'
-import { compressImage, saveMediaSmart, useMediaURL } from '../cms/media'
+import { PLACEMENTS, productCategoryIds, productImages } from '../cms/product'
+import { compressImage, listLocalMedia, saveMediaSmart, useMediaURL } from '../cms/media'
 import { removeImageBackground, type BgProgress } from '../cms/bgRemove'
 import { downloadBlob, encodeImage, trimTransparent, type FrameAspect } from '../cms/imageTools'
-import { deleteMedia, listMediaObjects, type MediaObject } from '../cms/remote'
+import { deleteMedia, listMediaObjects, mediaPublicUrl, type MediaObject } from '../cms/remote'
 import BottleSVG from '../components/BottleSVG'
 
 const inp =
@@ -351,7 +352,9 @@ function MediaCloudTab() {
   if (!remote) return null
 
   const inUse = (name: string) =>
-    data.products.some((p) => p.image?.includes(name)) ||
+    data.products.some((p) => p.image?.includes(name) || p.images?.some((x) => x.includes(name))) ||
+    data.categories.some((c) => c.image?.includes(name)) ||
+    Object.values(data.settings.brandLogos ?? {}).some((logo) => logo.includes(name)) ||
     data.videos.some((v) => v.src.includes(name) || (v.poster?.includes(name) ?? false)) ||
     data.settings.heroBg.image.includes(name) ||
     data.settings.heroBg.video.includes(name)
@@ -502,16 +505,25 @@ function ProductsTab() {
                 <td className="p-3">
                   <div className="flex items-center gap-3">
                     <div className="h-14 w-10 shrink-0 bg-ivory-100">
-                      <BottleSVG variant={p.variant} accent={p.colors.accent} liquid={p.colors.liquid} className="h-full w-full" />
+                      {p.image ? (
+                        <MediaImg id={p.image} className="h-full w-full" fit="cover" />
+                      ) : (
+                        <BottleSVG variant={p.variant} accent={p.colors.accent} liquid={p.colors.liquid} className="h-full w-full" />
+                      )}
                     </div>
                     <div>
                       <p className="font-bold text-ink-950">{p.name.ar || '—'}</p>
                       <p className="text-[11px] text-ink-500">{p.latin}</p>
+                      {(productImages(p).length > 1 || p.kind === 'other') && (
+                        <p className="mt-0.5 text-[10px] text-ink-400">
+                          {[productImages(p).length > 1 ? `${productImages(p).length} صور` : '', p.kind === 'other' ? 'منتج آخر' : ''].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </td>
                 <td className="p-3 text-ink-700">{p.brand}</td>
-                <td className="p-3 text-ink-700">{catName(p.categoryId)}</td>
+                <td className="p-3 text-ink-700">{productCategoryIds(p).map((id) => catName(id)).join(' · ') || '—'}</td>
                 <td className="p-3 font-bold text-ink-950">
                   {p.priceNum.toLocaleString('ar-EG')}
                   {p.oldPriceNum ? <span className="ms-2 text-xs font-normal text-ink-500 line-through">{p.oldPriceNum.toLocaleString('ar-EG')}</span> : null}
@@ -568,6 +580,7 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
   const { data, saveProduct } = useSite()
   const [p, setP] = useState<Product>(initial)
   const [uploading, setUploading] = useState(false)
+  const [picker, setPicker] = useState<'main' | 'gallery' | null>(null)
   const imgURL = useMediaURL(p.image)
   const set = <K extends keyof Product>(k: K, v: Product[K]) => setP((prev) => ({ ...prev, [k]: v }))
   const setL = (k: 'name' | 'description' | 'longevity', v: LText) => setP((prev) => ({ ...prev, [k]: v }))
@@ -575,7 +588,64 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
   const setNotes = (lg: 'ar' | 'he', k: 'top' | 'heart' | 'base', v: string) =>
     setP((prev) => ({ ...prev, notes: { ...prev.notes, [lg]: { ...prev.notes[lg], [k]: v.split('\n').map((s) => s.trim()).filter(Boolean) } } }))
 
+  const allImages = productImages(p)
+  const extraCats = p.categoryIds ?? []
+  const placements = p.placements ?? []
+  const isPerfume = p.kind !== 'other'
   const valid = p.name.ar.trim() && p.priceNum > 0 && p.categoryId
+
+  const addGalleryRefs = (refs: string[]) =>
+    setP((prev) => {
+      const current = productImages(prev)
+      const fresh = refs.filter((r) => r && !current.includes(r))
+      if (!fresh.length) return prev
+      const next = [...current, ...fresh]
+      return { ...prev, image: next[0], images: next.length > 1 ? next.slice(1) : undefined }
+    })
+  const removeImage = (ref: string) =>
+    setP((prev) => {
+      const next = productImages(prev).filter((x) => x !== ref)
+      return { ...prev, image: next[0], images: next.length > 1 ? next.slice(1) : undefined }
+    })
+  const makePrimary = (ref: string) =>
+    setP((prev) => {
+      const current = productImages(prev).filter((x) => x !== ref)
+      const next = [ref, ...current]
+      return { ...prev, image: next[0], images: next.length > 1 ? next.slice(1) : undefined }
+    })
+  const prependImage = (ref: string) =>
+    setP((prev) => {
+      const current = productImages(prev).filter((x) => x !== ref)
+      const next = [ref, ...current]
+      return { ...prev, image: next[0], images: next.length > 1 ? next.slice(1) : undefined }
+    })
+  const replaceMainImage = (ref: string) =>
+    setP((prev) => ({ ...prev, image: ref, images: (prev.images ?? []).filter((x) => x !== ref) }))
+  const clearImages = () => setP((prev) => ({ ...prev, image: undefined, images: undefined }))
+
+  const uploadFile = async (f: File, action: string): Promise<string | null> => {
+    try {
+      const blob = await compressImage(f)
+      if (blob.size > BIG_WARN && !(await confirmSize(blob.size, action))) return null
+      return await saveMediaSmart(blob)
+    } catch {
+      window.alert('تعذر رفع الصورة — تحقق من الاتصال أو من مساحة التخزين')
+      return null
+    }
+  }
+
+  const setPrimaryCategory = (id: string) =>
+    setP((prev) => ({ ...prev, categoryId: id, categoryIds: (prev.categoryIds ?? []).filter((x) => x !== id) }))
+  const toggleCat = (id: string) =>
+    setP((prev) => {
+      const current = prev.categoryIds ?? []
+      return { ...prev, categoryIds: current.includes(id) ? current.filter((x) => x !== id) : [...current, id] }
+    })
+  const togglePlacement = (key: string) =>
+    setP((prev) => {
+      const current = prev.placements ?? []
+      return { ...prev, placements: current.includes(key) ? current.filter((x) => x !== key) : [...current, key] }
+    })
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-ink-950/60 p-4" onClick={onClose}>
@@ -583,58 +653,60 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
         <h3 className="mb-5 font-royal text-2xl font-bold text-ink-950">{data.products.some((x) => x.id === p.id) ? 'تعديل منتج' : 'إضافة منتج'}</h3>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="border border-ink-950/10 bg-white p-4 md:col-span-2">
-            <p className="mb-3 text-xs font-bold text-ink-700">صورة المنتج (اختياري — إن لم ترفع تُستخدم الزجاجة المرسومة)</p>
-            <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-              <div className="h-32 w-24 shrink-0 overflow-hidden bg-ivory-100 ring-1 ring-ink-950/10">
-                {imgURL ? (
-                  <img
-                    src={imgURL}
-                    alt=""
-                    className="h-full w-full object-contain"
-                    style={{ transform: `scale(${p.imageScale ?? 1})`, transformOrigin: 'center' }}
-                  />
-                ) : (
-                  <BottleSVG variant={p.variant} accent={p.colors.accent} liquid={p.colors.liquid} className="h-full w-full" />
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <label className="flex cursor-pointer items-center gap-1.5 bg-ink-950 px-4 py-2 text-xs font-bold text-ivory-50 transition hover:bg-gold-600">
-                  <ImagePlus size={14} /> {uploading ? 'جارٍ الرفع...' : 'رفع صورة'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0]
-                      if (!f) return
-                      setUploading(true)
-                      try {
-                        const blob = await compressImage(f)
-                        if (blob.size > BIG_WARN && !(await confirmSize(blob.size, 'صورة المنتج'))) return
-                        const id = await saveMediaSmart(blob)
-                        set('image', id)
-                      } catch {
-                        window.alert('تعذر رفع الصورة — تحقق من الاتصال أو من مساحة التخزين')
-                      } finally {
-                        setUploading(false)
-                        e.target.value = ''
-                      }
-                    }}
-                  />
-                </label>
-                {p.image && (
-                  <button onClick={() => set('image', undefined)} className="border border-red-700/30 px-4 py-2 text-xs font-bold text-red-700 transition hover:bg-red-700 hover:text-white">
-                    إزالة الصورة
+            <p className="mb-3 text-xs font-bold text-ink-700">صور المنتج (اختياري — إن لم ترفع تُستخدم الزجاجة المرسومة). يمكنك رفع أكثر من صورة وستظهر كمعرض داخل نافذة المنتج.</p>
+            <div className="flex flex-col items-start gap-4">
+              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                <div className={`h-32 w-24 shrink-0 overflow-hidden bg-ivory-100 ring-1 ring-ink-950/10`}>
+                  {imgURL ? (
+                    <img
+                      src={imgURL}
+                      alt=""
+                      className={`h-full w-full ${p.imageFit === 'cover' ? 'object-cover' : 'object-contain'}`}
+                      style={{ transform: `scale(${p.imageScale ?? 1})`, transformOrigin: 'center' }}
+                    />
+                  ) : (
+                    <BottleSVG variant={p.variant} accent={p.colors.accent} liquid={p.colors.liquid} className="h-full w-full" />
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <label className="flex cursor-pointer items-center gap-1.5 bg-ink-950 px-4 py-2 text-xs font-bold text-ivory-50 transition hover:bg-gold-600">
+                    <ImagePlus size={14} /> {uploading ? 'جارٍ الرفع...' : 'رفع صورة'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0]
+                        if (!f) return
+                        setUploading(true)
+                        try {
+                          const id = await uploadFile(f, 'صورة المنتج')
+                          if (id) replaceMainImage(id)
+                        } finally {
+                          setUploading(false)
+                          e.target.value = ''
+                        }
+                      }}
+                    />
+                  </label>
+                  <button type="button" onClick={() => setPicker('main')} className="flex items-center gap-1.5 border border-ink-950/20 px-4 py-2 text-xs font-bold text-ink-900 transition hover:bg-ink-950 hover:text-ivory-50">
+                    <Images size={14} /> مكتبة الصور
                   </button>
-                )}
-                <RemoveBgButton image={p.image} onDone={(id) => set('image', id)} />
+                  {allImages.length > 0 && (
+                    <button onClick={() => { if (p.image) removeImage(p.image); else clearImages() }} className="border border-red-700/30 px-4 py-2 text-xs font-bold text-red-700 transition hover:bg-red-700 hover:text-white">
+                      إزالة الصورة
+                    </button>
+                  )}
+                  <RemoveBgButton image={p.image} onDone={(id) => replaceMainImage(id)} />
+                </div>
               </div>
-              <div className="w-full sm:w-56">
+
+              <div className="w-full">
                 <label className="flex items-center justify-between text-[11px] font-bold text-ink-600">
                   <span>حجم الصورة داخل المربع</span>
                   <span>{(p.imageScale ?? 1).toLocaleString('ar-EG', { maximumFractionDigits: 2 })}x</span>
                 </label>
-                <div className="mt-1 flex items-center gap-2">
+                <div className="mt-1 flex items-center gap-2 sm:max-w-md">
                   <input
                     type="range"
                     min={0.5}
@@ -654,11 +726,86 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
                     إعادة ضبط
                   </button>
                 </div>
-                <p className="mt-1 text-[10px] leading-4 text-ink-500">يكبّر أو يصغّر الصورة داخل المربع دون تغيير الملف الأصلي. يظهر في البطاقة والنافذة.</p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-[220px_1fr]">
+                  <SRow label="طريقة عرض الصورة">
+                    <select value={p.imageFit === 'cover' ? 'cover' : 'contain'} onChange={(e) => set('imageFit', e.target.value === 'cover' ? 'cover' : undefined)} className={inp}>
+                      <option value="contain">الصورة كاملة (قد تظهر حواف)</option>
+                      <option value="cover">ملء المربع بالكامل (بلا حواف، قد يُقص)</option>
+                    </select>
+                  </SRow>
+                  <p className="mt-1 text-[10px] leading-4 text-ink-500 sm:mt-6">
+                    «ملء المربع» يزيل الحواف ويملأ مربع البطاقة، لكن قد يُقص جزءاً من الصورة. نافذة المنتج تعرض الصورة كاملة.
+                  </p>
+                </div>
+                <p className="mt-1 text-[10px] leading-4 text-ink-500">تُضغط الصور تلقائياً. الصورة الرئيسية أولاً ثم الإضافية في المعرض. يكبّر أو يصغّر الإعداد الصورة داخل المربع دون تغيير الملف الأصلي.</p>
+              </div>
+
+              {/* صور إضافية لمعرض المنتج */}
+              <div className="w-full border-t border-ink-950/10 pt-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-ink-700">صور إضافية ({(allImages.length ? allImages.length - 1 : 0).toLocaleString('ar-EG')})</p>
+                  <div className="flex flex-wrap gap-2">
+                    <label className="flex cursor-pointer items-center gap-1.5 border border-ink-950 px-3 py-1.5 text-[11px] font-bold text-ink-900 transition hover:bg-ink-950 hover:text-ivory-50">
+                      <Plus size={12} /> رفع عدة صور
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={async (e) => {
+                          const files = Array.from(e.target.files ?? [])
+                          if (!files.length) return
+                          setUploading(true)
+                          try {
+                            const added: string[] = []
+                            for (const f of files) {
+                              const id = await uploadFile(f, 'صورة المنتج')
+                              if (id) added.push(id)
+                            }
+                            if (added.length) addGalleryRefs(added)
+                          } finally {
+                            setUploading(false)
+                            e.target.value = ''
+                          }
+                        }}
+                      />
+                    </label>
+                    <button type="button" onClick={() => setPicker('gallery')} className="flex items-center gap-1.5 border border-ink-950/20 px-3 py-1.5 text-[11px] font-bold text-ink-900 transition hover:bg-ink-950 hover:text-ivory-50">
+                      <Images size={12} /> من المكتبة
+                    </button>
+                  </div>
+                </div>
+                {allImages.length > 0 ? (
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                    {allImages.map((ref, i) => (
+                      <div key={ref} className="group relative">
+                        <div className="aspect-square overflow-hidden bg-ivory-100 ring-1 ring-ink-950/10">
+                          <MediaImg id={ref} className="h-full w-full" fit="cover" />
+                        </div>
+                        {i === 0 ? (
+                          <span className="mt-1 block truncate text-[9px] font-bold text-gold-700">الصورة الرئيسية</span>
+                        ) : (
+                          <div className="mt-1 flex items-center justify-between gap-1">
+                            <button type="button" onClick={() => makePrimary(ref)} className="text-[9px] font-bold text-ink-600 hover:text-gold-600">رئيسية</button>
+                            <button type="button" onClick={() => removeImage(ref)} aria-label="remove" className="text-[9px] font-bold text-red-700 hover:underline">حذف</button>
+                          </div>
+                        )}
+                        {i === 0 && (
+                          <button type="button" onClick={() => removeImage(ref)} aria-label="remove main" className="absolute end-1 top-1 grid size-5 place-items-center bg-red-700 text-white opacity-0 transition group-hover:opacity-100">
+                            <X size={11} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-ink-500">لا توجد صور بعد.</p>
+                )}
               </div>
             </div>
-            <p className="mt-2 text-[11px] text-ink-500">تُضغط الصورة تلقائياً وتُحفظ في جهازك — تظهر بدل الزجاجة المرسومة. زر «إزالة الخلفية» يعمل تلقائياً وينتج صورة شفافة.</p>
+            <p className="mt-2 text-[11px] text-ink-500">زر «إزالة الخلفية» يعمل على الصورة الرئيسية وينتج صورة شفافة.</p>
           </div>
+
           <div className="md:col-span-2">
             <LPair label="اسم المنتج" value={p.name} onChange={(v) => setL('name', v)} />
           </div>
@@ -673,8 +820,15 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
               ))}
             </datalist>
           </SRow>
-          <SRow label="التصنيف">
-            <select value={p.categoryId} onChange={(e) => set('categoryId', e.target.value)} className={inp}>
+
+          <SRow label="نوع المنتج">
+            <select value={p.kind === 'other' ? 'other' : 'perfume'} onChange={(e) => set('kind', e.target.value === 'other' ? 'other' : undefined)} className={inp}>
+              <option value="perfume">عطر — تظهر النوتات والثبات والتركيز</option>
+              <option value="other">منتج آخر — مزيل عرق، عناية، إهداء... (بلا نوتات عطرية)</option>
+            </select>
+          </SRow>
+          <SRow label="التصنيف الرئيسي">
+            <select value={p.categoryId} onChange={(e) => setPrimaryCategory(e.target.value)} className={inp}>
               {data.categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name.ar}
@@ -682,6 +836,41 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
               ))}
             </select>
           </SRow>
+
+          <div className="md:col-span-2">
+            <p className="mb-2 text-[11px] font-bold text-ink-600">تصنيفات إضافية — يمكن وضع المنتج في أكثر من تصنيف (شرقي ونسائي أو رجالي وغيرها)</p>
+            <div className="flex flex-wrap gap-2">
+              {data.categories
+                .filter((c) => c.id !== p.categoryId)
+                .map((c) => (
+                  <label key={c.id} className={`flex items-center gap-1.5 border px-2.5 py-1.5 text-xs transition ${extraCats.includes(c.id) ? 'border-gold-500 bg-gold-500/10 font-bold text-ink-950' : 'border-ink-950/15 text-ink-600 hover:border-gold-500'}`}>
+                    <input type="checkbox" checked={extraCats.includes(c.id)} onChange={() => toggleCat(c.id)} className="size-3.5 accent-[#8a6c2a]" />
+                    {c.name.ar}
+                  </label>
+                ))}
+              {data.categories.length === 0 && <p className="text-xs text-ink-500">لا توجد تصنيفات.</p>}
+            </div>
+          </div>
+
+          <div className="md:col-span-2">
+            <p className="mb-1 text-[11px] font-bold text-ink-600">يظهر في الأقسام</p>
+            <p className="mb-2 text-[10px] leading-4 text-ink-500">
+              اختر الأقسام في واجهة المتجر التي يظهر فيها المنتج (العروض، وصل حديثاً، الأكثر مبيعاً، مجموعات مختارة، مجموعات الهدايا، العطور العربية، النيش، التسترات، الجمعة السوداء...). إذا لم تختر شيئاً تُستخدم القواعد التلقائية. إذا اخترت أقساماً لأي منتج يتحكم اختيارك في الظهور.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {PLACEMENTS.map((pl) => (
+                <label key={pl.key} className={`flex items-center gap-1.5 border px-2.5 py-1.5 text-xs transition ${placements.includes(pl.key) ? 'border-gold-500 bg-gold-500/10 font-bold text-ink-950' : 'border-ink-950/15 text-ink-600 hover:border-gold-500'}`}>
+                  <input type="checkbox" checked={placements.includes(pl.key)} onChange={() => togglePlacement(pl.key)} className="size-3.5 accent-[#8a6c2a]" />
+                  {pl.ar}
+                </label>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-3">
+              <button type="button" onClick={() => set('placements', PLACEMENTS.map((pl) => pl.key))} className="text-[10px] font-bold text-gold-700 hover:underline">تحديد الكل</button>
+              <button type="button" onClick={() => set('placements', undefined)} className="text-[10px] font-bold text-ink-500 hover:underline">مسح (قواعد تلقائية)</button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <SRow label="السعر">
               <input type="number" min={1} value={p.priceNum} onChange={(e) => set('priceNum', Number(e.target.value) || 0)} className={inp} />
@@ -697,18 +886,26 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
               />
             </SRow>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <SRow label="التركيز (1-5)">
-              <input type="number" min={1} max={5} value={p.intensity} onChange={(e) => set('intensity', Math.min(5, Math.max(1, Number(e.target.value) || 1)))} className={inp} />
-            </SRow>
-            <SRow label="شكل الزجاجة">
-              <select value={p.variant} onChange={(e) => set('variant', Number(e.target.value) as 0 | 1 | 2)} className={inp}>
-                <option value={0}>كلاسيكية</option>
-                <option value={1}>نحيفة</option>
-                <option value={2}>دائرية</option>
-              </select>
-            </SRow>
-          </div>
+
+          {isPerfume ? (
+            <div className="grid grid-cols-2 gap-3 md:col-span-2">
+              <SRow label="التركيز (1-5)">
+                <input type="number" min={1} max={5} value={p.intensity} onChange={(e) => set('intensity', Math.min(5, Math.max(1, Number(e.target.value) || 1)))} className={inp} />
+              </SRow>
+              <SRow label="شكل الزجاجة">
+                <select value={p.variant} onChange={(e) => set('variant', Number(e.target.value) as 0 | 1 | 2)} className={inp}>
+                  <option value={0}>كلاسيكية</option>
+                  <option value={1}>نحيفة</option>
+                  <option value={2}>دائرية</option>
+                </select>
+              </SRow>
+            </div>
+          ) : (
+            <div className="md:col-span-2 rounded border border-ink-950/10 bg-ivory-100 p-3 text-[11px] text-ink-600">
+              هذا المنتج ليس عطراً — لن تظهر في نافذته «الافتتاحية / قلب العطر / القاعدة» ولا الثبات والتركيز.
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <SRow label="لون السائل">
               <div className="flex gap-2">
@@ -723,6 +920,7 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
               </div>
             </SRow>
           </div>
+
           <SRow label="الحالة والشارات">
             <div className="flex flex-wrap gap-4 pt-2 text-sm text-ink-800">
               <label className="flex items-center gap-2">
@@ -739,36 +937,48 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
               </label>
             </div>
           </SRow>
+
           <div className="md:col-span-2">
             <LPair label="الوصف" value={p.description} onChange={(v) => setL('description', v)} />
           </div>
-          {(['ar', 'he'] as const).map((lg) => (
-            <div key={lg} className="space-y-2 border border-ink-950/10 bg-white p-3 md:col-span-2">
-              <p className="text-xs font-bold text-ink-700">النوتات ({lg === 'ar' ? 'العربية — سطر لكل نوتة' : 'עברית — שורה לכל תו'})</p>
-              <div className="grid gap-2 md:grid-cols-3">
-                {(['top', 'heart', 'base'] as const).map((k) => (
-                  <textarea
-                    key={k}
-                    value={notesText(lg, k)}
-                    onChange={(e) => setNotes(lg, k, e.target.value)}
-                    rows={3}
-                    dir="auto"
-                    placeholder={k === 'top' ? 'افتتاحية' : k === 'heart' ? 'قلب' : 'قاعدة'}
-                    className={inp}
-                  />
-                ))}
+
+          {isPerfume && (
+            <>
+              {(['ar', 'he'] as const).map((lg) => (
+                <div key={lg} className="space-y-2 border border-ink-950/10 bg-white p-3 md:col-span-2">
+                  <p className="text-xs font-bold text-ink-700">النوتات ({lg === 'ar' ? 'العربية — سطر لكل نوتة' : 'עברית — שורה לכל תו'})</p>
+                  <div className="grid gap-2 md:grid-cols-3">
+                    {(['top', 'heart', 'base'] as const).map((k) => (
+                      <textarea
+                        key={k}
+                        value={notesText(lg, k)}
+                        onChange={(e) => setNotes(lg, k, e.target.value)}
+                        rows={3}
+                        dir="auto"
+                        placeholder={k === 'top' ? 'افتتاحية' : k === 'heart' ? 'قلب' : 'قاعدة'}
+                        className={inp}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <div className="md:col-span-2">
+                <LPair label="الثبات" value={p.longevity} onChange={(v) => setL('longevity', v)} />
               </div>
-            </div>
-          ))}
-          <div className="md:col-span-2">
-            <LPair label="الثبات" value={p.longevity} onChange={(v) => setL('longevity', v)} />
-          </div>
+            </>
+          )}
         </div>
         <div className="mt-5 flex gap-3">
           <button
             disabled={!valid}
             onClick={() => {
-              saveProduct(p)
+              const cleaned: Product = {
+                ...p,
+                images: p.images?.length ? p.images : undefined,
+                categoryIds: p.categoryIds?.length ? p.categoryIds : undefined,
+                placements: p.placements?.length ? p.placements : undefined,
+              }
+              saveProduct(cleaned)
               onClose()
             }}
             className="flex-1 bg-ink-950 py-3 text-sm font-bold text-ivory-50 transition hover:bg-gold-600 disabled:opacity-40"
@@ -781,6 +991,17 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
         </div>
         {!valid && <p className="mt-2 text-center text-xs text-red-700">أكمل الاسم والسعر والتصنيف للحفظ</p>}
       </div>
+
+      <MediaPicker
+        open={picker !== null}
+        multiple={picker === 'gallery'}
+        onClose={() => setPicker(null)}
+        onPick={(refs) => {
+          if (picker === 'main') prependImage(refs[0])
+          else addGalleryRefs(refs)
+          setPicker(null)
+        }}
+      />
     </div>
   )
 }
@@ -870,6 +1091,226 @@ function RemoveBgButton({ image, onDone }: { image?: string; onDone: (id: string
   )
 }
 
+/* ---------------- Media library picker ---------------- */
+
+function MediaImg({
+  id,
+  className,
+  fit = 'contain',
+}: {
+  id?: string
+  className?: string
+  fit?: 'contain' | 'cover'
+}) {
+  const url = useMediaURL(id)
+  if (!url) return <span className={`block bg-ivory-100 ${className ?? ''}`} aria-hidden="true" />
+  return <img src={url} alt="" className={`${className ?? ''} ${fit === 'cover' ? 'object-cover' : 'object-contain'}`} />
+}
+
+interface PickerItem {
+  ref: string
+  url: string
+  label: string
+  source: string
+}
+
+function MediaPicker({
+  open,
+  multiple,
+  onClose,
+  onPick,
+}: {
+  open: boolean
+  multiple?: boolean
+  onClose: () => void
+  onPick: (refs: string[]) => void
+}) {
+  const { remote } = useSite()
+  const [items, setItems] = useState<PickerItem[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [q, setQ] = useState('')
+  const [selected, setSelected] = useState<string[]>([])
+  const tempUrls = useRef<string[]>([])
+
+  const revokeTemp = () => {
+    tempUrls.current.forEach((u) => URL.revokeObjectURL(u))
+    tempUrls.current = []
+  }
+
+  useEffect(() => {
+    return () => revokeTemp()
+  }, [])
+
+  const load = async () => {
+    setBusy(true)
+    setError('')
+    revokeTemp()
+    const next: PickerItem[] = []
+    const seen = new Set<string>()
+
+    // 1) صور محفوظة على الجهاز
+    try {
+      const local = await listLocalMedia()
+      for (const it of local) {
+        if (seen.has(it.ref)) continue
+        seen.add(it.ref)
+        const url = URL.createObjectURL(it.blob)
+        tempUrls.current.push(url)
+        next.push({ ref: it.ref, url, label: it.ref.slice(6), source: 'جهازك' })
+      }
+    } catch {
+      /* ignore */
+    }
+
+    // 2) صور في السحابة
+    if (remote) {
+      try {
+        const objs = await listMediaObjects()
+        const imgs = objs
+          .filter((o) => o.name && /\.(png|jpe?g|webp|gif|svg)$/i.test(o.name))
+          .sort((a, b) => b.name.localeCompare(a.name))
+        for (const o of imgs) {
+          const ref = mediaPublicUrl(o.name)
+          if (seen.has(ref)) continue
+          seen.add(ref)
+          next.push({ ref, url: ref, label: o.name, source: 'السحابة' })
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'تعذر قراءة مكتبة الصور السحابية')
+      }
+    }
+
+    // 3) صور مستخدمة في الموقع وغير موجودة في القوائم أعلاه
+    // (تعمل أيضاً مع الروابط الخارجية المضافة سابقاً)
+
+    setItems(next)
+    setBusy(false)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    setQ('')
+    setSelected([])
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, remote])
+
+  if (!open) return null
+
+  const needle = q.trim().toLowerCase()
+  const filtered = needle ? items.filter((it) => it.label.toLowerCase().includes(needle)) : items
+
+  const pick = (ref: string) => {
+    if (!multiple) {
+      onPick([ref])
+      onClose()
+      return
+    }
+    setSelected((cur) => (cur.includes(ref) ? cur.filter((x) => x !== ref) : [...cur, ref]))
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-ink-950/60 p-4" onClick={onClose}>
+      <div className="mx-auto my-8 w-full max-w-4xl border border-ink-950/10 bg-ivory-50 p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h3 className="font-royal text-2xl font-bold text-ink-950">مكتبة الصور</h3>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => void load()}
+              disabled={busy}
+              className="flex items-center gap-1.5 border border-ink-950/20 px-3 py-1.5 text-xs font-bold transition hover:bg-ink-950 hover:text-ivory-50 disabled:opacity-40"
+            >
+              <RefreshCw size={13} className={busy ? 'animate-spin' : ''} /> تحديث
+            </button>
+            <button onClick={onClose} aria-label="close" className="grid size-8 place-items-center text-ink-700 ring-1 ring-ink-950/15 hover:bg-ink-950 hover:text-ivory-50">
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="ابحث عن صورة..."
+            className={inp}
+          />
+          <p className="shrink-0 self-center text-xs text-ink-500">
+            {filtered.length.toLocaleString('ar-EG')} من {items.length.toLocaleString('ar-EG')} صورة
+          </p>
+        </div>
+
+        {error && <p className="mb-3 text-xs text-red-700">{error}</p>}
+
+        {busy ? (
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
+            {Array.from({ length: 10 }).map((_, i) => (
+              <div key={i} className="aspect-square animate-pulse bg-ink-950/5" />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="py-14 text-center">
+            <p className="text-sm font-bold text-ink-950">لا توجد صور هنا بعد</p>
+            <p className="mt-2 text-xs text-ink-500">ارفع صوراً لمنتجات أو تصنيفات أو ماركات، أو استخدم زر «رفع صورة»، وستظهر هنا للاختيار.</p>
+          </div>
+        ) : (
+          <div className="max-h-[60vh] overflow-y-auto">
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
+              {filtered.map((it) => {
+                const active = selected.includes(it.ref)
+                return (
+                  <button
+                    key={it.ref}
+                    type="button"
+                    onClick={() => pick(it.ref)}
+                    title={it.label}
+                    className={`group relative aspect-square overflow-hidden bg-ivory-100 ring-1 transition hover:ring-gold-500 ${
+                      active ? 'ring-2 ring-gold-500' : 'ring-ink-950/10'
+                    }`}
+                  >
+                    <img src={it.url} alt="" className="h-full w-full object-cover" />
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-ink-950/70 px-1.5 py-1 text-[9px] text-ivory-50 opacity-0 transition group-hover:opacity-100">
+                      {it.source}
+                    </span>
+                    {multiple && active && (
+                      <span className="absolute end-1 top-1 grid size-5 place-items-center bg-gold-500 text-[10px] font-bold text-ink-950">
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {multiple && (
+          <div className="mt-4 flex items-center justify-between border-t border-ink-950/10 pt-4">
+            <p className="text-xs text-ink-500">{selected.length.toLocaleString('ar-EG')} محددة</p>
+            <div className="flex gap-2">
+              <button onClick={onClose} className="border border-ink-950/20 px-4 py-2 text-xs font-bold">
+                إلغاء
+              </button>
+              <button
+                onClick={() => {
+                  if (selected.length) onPick(selected)
+                  onClose()
+                  setSelected([])
+                }}
+                disabled={selected.length === 0}
+                className="bg-ink-950 px-5 py-2 text-xs font-bold text-ivory-50 transition hover:bg-gold-600 disabled:opacity-40"
+              >
+                إضافة المحدد
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function ImageField({
   label,
   hint,
@@ -883,13 +1324,14 @@ function ImageField({
 }) {
   const url = useMediaURL(image)
   const [uploading, setUploading] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   return (
     <SRow label={label}>
       <div className="flex flex-wrap items-center gap-3">
         <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden bg-ivory-100 ring-1 ring-ink-950/10">
           {url ? (
-            <img src={url} alt="" className="h-full w-full object-cover" />
+            <img src={url} alt="" className="h-full w-full object-contain" />
           ) : (
             <span className="text-[10px] text-ink-500">بدون صورة</span>
           )}
@@ -926,8 +1368,20 @@ function ImageField({
           </button>
         )}
         <RemoveBgButton image={image} onDone={(id) => onChange(id)} />
+        <button
+          type="button"
+          onClick={() => setPickerOpen(true)}
+          className="flex items-center gap-1.5 border border-ink-950/20 px-4 py-2 text-xs font-bold text-ink-900 transition hover:bg-ink-950 hover:text-ivory-50"
+        >
+          <Images size={14} /> مكتبة الصور
+        </button>
       </div>
       <p className="mt-2 text-[11px] text-ink-500">{hint}</p>
+      <MediaPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onPick={(refs) => onChange(refs[0])}
+      />
     </SRow>
   )
 }
@@ -940,7 +1394,7 @@ function CatsTab() {
   const [showAdd, setShowAdd] = useState(false)
   const [draft, setDraft] = useState({ name: { ar: '', he: '' }, desc: { ar: '', he: '' }, color: '#d4a24c', image: undefined as string | undefined })
 
-  const usedCount = (id: string) => data.products.filter((p) => p.categoryId === id).length
+  const usedCount = (id: string) => data.products.filter((p) => p.categoryId === id || p.categoryIds?.includes(id)).length
 
   return (
     <div className="space-y-4">
@@ -1270,7 +1724,6 @@ function ContentTab() {
 
       <Card title="الفوتر">
         <LPair label="نبذة" value={c.footer.about} onChange={(v) => patch((x) => (x.footer.about = v))} />
-        <LPair label="عنوان النشرة" value={c.footer.newsTitle} onChange={(v) => patch((x) => (x.footer.newsTitle = v))} />
         <LPair label="الحقوق" value={c.footer.rights} onChange={(v) => patch((x) => (x.footer.rights = v))} />
       </Card>
     </div>
@@ -2789,6 +3242,15 @@ function SettingsTab() {
         </SRow>
         <SRow label="الهاتف">
           <input value={s.phone} onChange={(e) => patchSettings({ phone: e.target.value })} className={inp} dir="ltr" />
+        </SRow>
+        <SRow label="رابط فيسبوك">
+          <input
+            value={s.facebook ?? ''}
+            onChange={(e) => patchSettings({ facebook: e.target.value })}
+            className={inp}
+            dir="ltr"
+            placeholder="https://www.facebook.com/..."
+          />
         </SRow>
         <LPair label="العنوان" value={s.address} onChange={(v) => patchSettings({ address: v })} />
       </Card>

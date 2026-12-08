@@ -3,7 +3,8 @@ import { useMediaURL } from '../../cms/media'
 import { categoryHref } from '../../catalog'
 import ProductImage from '../ProductImage'
 import type { Product } from '../../cms/types'
-import { RamTitle, useStoreSection } from './RamParts'
+import { productCategoryIds } from '../../cms/product'
+import { RamCard, RamLayout, RamTitle, useStoreSection } from './RamParts'
 
 const BADGES = ['ORIENTAL', 'WOODY', 'FRESH', 'SPICY']
 
@@ -14,11 +15,17 @@ function TileImage({ image, sample }: { image?: string; sample?: Product }) {
   return null
 }
 
-export default function FeaturedCollections() {
+interface FeaturedProps {
+  onSelect?: (p: Product) => void
+  onAdd?: (id: string) => void
+}
+
+export default function FeaturedCollections({ onSelect, onAdd }: FeaturedProps) {
   const { data, t, L } = useSite()
   const { visible, mode } = useStoreSection('featured', 'rail')
   const cats = data.categories
-  if (!visible || cats.length === 0) return null
+  const featuredProducts = data.products.filter((p) => !p.hidden && p.placements?.includes('featured')).slice(0, 12)
+  if (!visible || (cats.length === 0 && featuredProducts.length === 0)) return null
 
   const tiles = cats.slice(0, 4).map((cat, i) => ({
     key: cat.id,
@@ -26,7 +33,7 @@ export default function FeaturedCollections() {
     badge: BADGES[i] ?? 'ASHOUR',
     href: categoryHref(cat.id),
     image: cat.image,
-    sample: data.products.find((p) => !p.hidden && p.categoryId === cat.id),
+    sample: data.products.find((p) => !p.hidden && productCategoryIds(p).includes(cat.id)),
   }))
 
   const best = data.products.find((p) => !p.hidden && p.isBestSeller) ?? data.products.find((p) => !p.hidden)
@@ -69,6 +76,19 @@ export default function FeaturedCollections() {
             </a>
           ))}
         </div>
+
+        {featuredProducts.length > 0 && onSelect && onAdd && (
+          <div className="mt-10 border-t border-[color:var(--rm-border)] pt-8">
+            <RamTitle title={t('featuredProducts')} sub={t('featuredProductsSub')} />
+            <div className="mt-8">
+              <RamLayout mode={mode}>
+                {featuredProducts.map((p) => (
+                  <RamCard key={p.id} perfume={p} onSelect={onSelect} onAdd={onAdd} />
+                ))}
+              </RamLayout>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   )

@@ -49,6 +49,36 @@ export async function getMedia(id: string): Promise<Blob | null> {
   }
 }
 
+/** كل ملفات الصور المحفوظة محلياً (IndexedDB) لمعاينتها وإضافتها. */
+export async function listLocalMedia(): Promise<{ ref: string; blob: Blob }[]> {
+  try {
+    const db = await openDB()
+    const rows = await new Promise<{ ref: string; blob: Blob }[]>((resolve) => {
+      const tx = db.transaction(STORE, 'readonly')
+      const store = tx.objectStore(STORE)
+      const keysReq = store.getAllKeys()
+      const valsReq = store.getAll()
+      tx.oncomplete = () => {
+        const keys = keysReq.result as IDBValidKey[]
+        const vals = valsReq.result as unknown[]
+        const out: { ref: string; blob: Blob }[] = []
+        keys.forEach((k, i) => {
+          const blob = vals[i]
+          if (typeof k === 'string' && blob instanceof Blob && blob.type.startsWith('image/')) {
+            out.push({ ref: `media:${k}`, blob })
+          }
+        })
+        resolve(out.reverse())
+      }
+      tx.onerror = () => resolve([])
+    })
+    db.close()
+    return rows
+  } catch {
+    return []
+  }
+}
+
 /**
  * Save media to the best available target:
  *  - cloud bucket when the backend is configured and the admin is signed in

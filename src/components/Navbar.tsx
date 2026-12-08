@@ -21,7 +21,6 @@ export default function Navbar({ cartCount, onCartOpen }: Props) {
     { label: t('home'), href: '#home' },
     { label: t('collection'), href: '#collection' },
     { label: t('maison'), href: '#maison' },
-    { label: t('services'), href: '#services' },
     { label: t('contact'), href: '#contact' },
   ]
 
@@ -174,6 +173,7 @@ export default function Navbar({ cartCount, onCartOpen }: Props) {
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               className="overflow-hidden border-t hairline bg-ivory-50/95 backdrop-blur-xl md:hidden"
             >
               {LINKS.map((l) => (

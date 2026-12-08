@@ -115,9 +115,11 @@ export function RamCard({ perfume: p, onSelect, onAdd, badge, badgeClass }: Card
   if (p.soldOut) badges.push({ label: lang === 'ar' ? 'نفدت الكمية' : 'אזל', cls: 'rm-badge-sold' })
   else if (!badge && discount > 0) badges.push({ label: lang === 'ar' ? 'تخفيض' : 'Sale', cls: 'rm-badge-sale' })
 
+  const cover = p.imageFit === 'cover' && Boolean(p.image)
+
   return (
     <article className="rm-card group relative cursor-pointer" onClick={() => onSelect(p)}>
-      <div className="rm-card-img p-4">
+      <div className={`rm-card-img ${cover ? 'rm-card-img--cover' : 'p-4'}`}>
         <div className="absolute top-2 end-2 z-10 flex flex-col items-end gap-1">
           {badges.map((b) => (
             <span key={b.label} className={`rm-badge ${b.cls}`}>
@@ -126,7 +128,7 @@ export function RamCard({ perfume: p, onSelect, onAdd, badge, badgeClass }: Card
           ))}
         </div>
 
-        <ProductImage p={p} className="max-h-[84%] max-w-[84%]" />
+        <ProductImage p={p} fit={p.imageFit} className={cover ? 'h-full w-full' : 'max-h-[84%] max-w-[84%]'} />
 
         <button onClick={add} disabled={p.soldOut} aria-label={t('addToCart')} className="rm-quick">
           {added ? <Check size={14} /> : <Plus size={16} />}

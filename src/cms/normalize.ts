@@ -1,6 +1,7 @@
 import type { Category, Lang, LText, Notes, Product, Settings, SiteData, VideoItem } from './types'
 import { SEED_BRANDS, SEED_CATEGORIES, SEED_PRODUCTS, SEED_VIDEOS } from './seedCatalog'
 import { SEED_CONTENT, SEED_SETTINGS, SEED_UI } from './seedSite'
+import { cleanPlacements } from './product'
 
 /**
  * Seeds + defensive normalisation.
@@ -97,6 +98,20 @@ function normProduct(raw: unknown): Product | null {
   p.brand = str(p.brand)
   p.categoryId = str(p.categoryId)
   p.image = typeof p.image === 'string' && p.image ? p.image : undefined
+  const extraImages = Array.isArray(p.images)
+    ? p.images.filter((x): x is string => typeof x === 'string' && x.trim() !== '')
+    : []
+  if (!p.image && extraImages.length > 0) p.image = extraImages.shift()
+  p.images = extraImages.filter((x) => x !== p.image)
+  if (p.images.length === 0) p.images = undefined
+  const extraCats = Array.isArray(p.categoryIds)
+    ? p.categoryIds.filter((x): x is string => typeof x === 'string' && x.trim() !== '')
+    : []
+  p.categoryIds = Array.from(new Set(extraCats.filter((x) => x !== p.categoryId)))
+  if (p.categoryIds.length === 0) p.categoryIds = undefined
+  p.imageFit = p.imageFit === 'cover' ? 'cover' : undefined
+  p.kind = p.kind === 'other' ? 'other' : undefined
+  p.placements = cleanPlacements(p.placements)
   const imageScale = Number(p.imageScale)
   p.imageScale = Number.isFinite(imageScale) && imageScale > 0 ? clamp(imageScale, 0.5, 3, 1) : undefined
   p.variant = p.variant === 1 || p.variant === 2 ? p.variant : 0
@@ -142,6 +157,7 @@ function normSettings(s: Settings): Settings {
     whatsapp: str(s.whatsapp).replace(/\D/g, ''),
     email: str(s.email),
     phone: str(s.phone),
+    facebook: str(s.facebook),
     announcements: {
       ar: s.announcements.ar.filter((x) => typeof x === 'string'),
       he: s.announcements.he.filter((x) => typeof x === 'string'),

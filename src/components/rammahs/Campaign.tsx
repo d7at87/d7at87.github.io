@@ -1,5 +1,6 @@
 import { useSite } from '../../cms/store'
 import type { Product } from '../../cms/types'
+import { hasExplicitPlacements } from '../../cms/product'
 import { RamCard, RamLayout, RamViewAll, useStoreSection } from './RamParts'
 
 export default function CampaignProducts({
@@ -10,9 +11,13 @@ export default function CampaignProducts({
   onAdd: (id: string) => void
 }) {
   const { t, data } = useSite()
-  const { visible, mode } = useStoreSection('blackFriday', 'grid')
-  const items = data.products.filter((p) => !p.hidden).slice(0, 12)
-  if (!visible || items.length === 0) return null
+  const { visible: sectionVisible, mode } = useStoreSection('blackFriday', 'grid')
+  const visibleProducts = data.products.filter((p) => !p.hidden)
+  const assigned = visibleProducts.filter((p) => p.placements?.includes('blackFriday'))
+  const autoPool = visibleProducts.filter((p) => !hasExplicitPlacements(p))
+  const items = assigned.length > 0 ? assigned : autoPool.length === visibleProducts.length ? visibleProducts.slice(0, 12) : []
+  const visible = items.length > 0 ? items.slice(0, 12) : []
+  if (!sectionVisible || visible.length === 0) return null
 
   return (
     <section className="rm bg-white pb-12 pt-8 lg:pb-16 lg:pt-10">
@@ -22,7 +27,7 @@ export default function CampaignProducts({
         </h2>
         <div className="mt-7">
           <RamLayout mode={mode}>
-            {items.map((p) => (
+            {visible.map((p) => (
               <RamCard key={p.id} perfume={p} onSelect={onSelect} onAdd={onAdd} badge={t('blackFriday')} />
             ))}
           </RamLayout>

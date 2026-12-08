@@ -43,6 +43,17 @@ export async function migrateMediaToRemote(data: SiteData): Promise<MigrateResul
 
   for (const p of next.products) {
     p.image = await fix(p.image)
+    if (p.images?.length) {
+      const fixedImages: string[] = []
+      for (const ref of p.images) {
+        const fixed = await fix(ref)
+        if (fixed && fixed !== p.image && !fixedImages.includes(fixed)) fixedImages.push(fixed)
+      }
+      p.images = fixedImages.length ? fixedImages : undefined
+    }
+  }
+  for (const c of next.categories) {
+    c.image = await fix(c.image)
   }
   for (const v of next.videos) {
     v.src = (await fix(v.src)) ?? v.src
@@ -50,6 +61,14 @@ export async function migrateMediaToRemote(data: SiteData): Promise<MigrateResul
   }
   next.settings.heroBg.image = (await fix(next.settings.heroBg.image)) ?? ''
   next.settings.heroBg.video = (await fix(next.settings.heroBg.video)) ?? ''
+
+  if (next.settings.brandLogos) {
+    for (const [brand, logo] of Object.entries(next.settings.brandLogos)) {
+      const fixed = await fix(logo)
+      if (fixed) next.settings.brandLogos[brand] = fixed
+      else delete next.settings.brandLogos[brand]
+    }
+  }
 
   return { data: next, moved, failed }
 }

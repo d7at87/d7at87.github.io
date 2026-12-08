@@ -1,5 +1,5 @@
 /* Ashour service worker — app-shell + asset cache */
-const CACHE = 'ashour-v3'
+const CACHE = 'ashour-v4'
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg']
 
 self.addEventListener('install', (e) => {

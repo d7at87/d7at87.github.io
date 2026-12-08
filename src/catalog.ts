@@ -1,5 +1,6 @@
 import { lb } from './cms/labels'
 import type { Lang, Product, SiteData } from './cms/types'
+import { inPlacement, productCategoryIds } from './cms/product'
 
 export type Scope = 'all' | 'best' | 'new' | 'sale' | 'category' | 'brand' | 'price'
 
@@ -56,13 +57,13 @@ export function productsFor(data: SiteData, spec: PageSpec): Product[] {
   const visible = data.products.filter((p) => !p.hidden)
   switch (spec.scope) {
     case 'best':
-      return visible.filter((p) => p.isBestSeller)
+      return visible.filter((p) => inPlacement(p, 'best'))
     case 'new':
-      return visible.filter((p) => p.isNew)
+      return visible.filter((p) => inPlacement(p, 'new'))
     case 'sale':
-      return visible.filter((p) => Boolean(p.oldPriceNum) && p.priceNum < p.oldPriceNum!)
+      return visible.filter((p) => inPlacement(p, 'offers'))
     case 'category':
-      return visible.filter((p) => p.categoryId === spec.value)
+      return visible.filter((p) => productCategoryIds(p).includes(spec.value ?? ''))
     case 'brand':
       return visible.filter((p) => p.brand === spec.value)
     case 'price': {

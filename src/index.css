@@ -384,6 +384,21 @@ html[dir="rtl"] .rm-btn-cream {
   transition: transform 0.3s ease;
   pointer-events: none;
 }
+/* صورة تملأ المربع بالكامل بلا حواف */
+.rm-card-img--cover {
+  padding: 0;
+  background: transparent;
+}
+.rm-card-img--cover > img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+}
+.rm-card-img--cover::after {
+  display: none;
+}
 .rm-card:hover .rm-card-img {
   transform: translateY(-3px);
   box-shadow: 0 8px 22px rgba(28, 28, 28, 0.08);

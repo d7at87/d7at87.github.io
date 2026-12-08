@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { ShoppingBag } from 'lucide-react'
 import type { Product } from '../cms/types'
 import { useSite } from '../cms/store'
+import { productCategoryIds } from '../cms/product'
 import ProductImage from './ProductImage'
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 export default function PerfumeCard({ perfume: p, onSelect, onAdd }: Props) {
   const { t, L, formatPrice, catName, lang } = useSite()
   const discount = p.oldPriceNum ? Math.round((1 - p.priceNum / p.oldPriceNum) * 100) : 0
+  const cover = p.imageFit === 'cover' && Boolean(p.image)
 
   return (
     <motion.article
@@ -47,14 +49,14 @@ export default function PerfumeCard({ perfume: p, onSelect, onAdd }: Props) {
 
       <div className="shimmer-sweep absolute inset-0" />
 
-      <div className="flex h-64 items-center justify-center bg-gradient-to-b from-ivory-100 via-ivory-50 to-white px-8 pt-8">
-        <div className="h-full transition-transform duration-700 ease-out group-hover:scale-[1.06]">
-          <ProductImage p={p} className="h-full w-auto drop-shadow-xl" />
+      <div className={`flex h-64 items-center justify-center bg-gradient-to-b from-ivory-100 via-ivory-50 to-white ${cover ? 'p-0' : 'px-8 pt-8'}`}>
+        <div className={`transition-transform duration-700 ease-out group-hover:scale-[1.06] ${cover ? 'h-full w-full' : 'h-full'}`}>
+          <ProductImage p={p} fit={p.imageFit} className={cover ? 'h-full w-full' : 'h-full w-auto drop-shadow-xl'} />
         </div>
       </div>
 
       <div className="border-t hairline p-5 text-center">
-        <p className="eyebrow text-ink-500">{catName(p.categoryId)}</p>
+        <p className="eyebrow text-ink-500">{productCategoryIds(p).map((id) => catName(id)).join(' · ') || catName(p.categoryId)}</p>
         <h3 className="mt-2 font-royal text-[22px] font-bold leading-snug text-ink-950">{L(p.name)}</h3>
         <p className="mt-1 text-[10px] tracking-[0.25em] text-ink-500/70">{p.latin}</p>
         <p className="mt-1 text-xs text-ink-500">{p.brand}</p>

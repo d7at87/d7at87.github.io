@@ -230,7 +230,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
             : [...d.categories, c],
         })),
       deleteCategory: (id) => {
-        if (data.products.some((p) => p.categoryId === id)) return false
+        if (data.products.some((p) => p.categoryId === id || p.categoryIds?.includes(id))) return false
         commit((d) => ({ ...d, categories: d.categories.filter((x) => x.id !== id) }))
         return true
       },

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Award, Clock3, Gem, Search } from 'lucide-react'
 import type { Product } from '../cms/types'
 import { useSite } from '../cms/store'
+import { productCategoryIds } from '../cms/product'
 import PerfumeCard from './PerfumeCard'
 
 interface Props {
@@ -64,7 +65,7 @@ export default function Collection({ onSelect, onAdd, filterId, setFilterId }: P
     () =>
       data.products
         .filter((p) => !p.hidden)
-        .filter((p) => filterId === 'all' || p.categoryId === filterId)
+        .filter((p) => filterId === 'all' || productCategoryIds(p).includes(filterId))
         .filter((p) => brand === 'all' || p.brand === brand)
         .filter((p) => PRICE_TESTS[priceIdx](p.priceNum))
         .filter((p) => {

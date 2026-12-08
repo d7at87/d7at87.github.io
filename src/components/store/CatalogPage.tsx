@@ -5,6 +5,7 @@ import type { Product } from '../../cms/types'
 import { PRICE_RANGES, brandHref, categoryHref, pageTitle, priceHref, productsFor, type PageSpec } from '../../catalog'
 import { RamCard } from '../rammahs/RamParts'
 import { lb } from '../../cms/labels'
+import { WhatsAppIcon } from '../CartDrawer'
 
 interface Props {
   spec: PageSpec
@@ -42,6 +43,7 @@ export default function CatalogPage({ spec, onSelect, onAdd }: Props) {
   const searchRef = useRef<HTMLInputElement>(null)
   const [sort, setSort] = useState<Sort>('default')
   const [visible, setVisible] = useState(12)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const perPage = Math.max(4, data.settings.perPage || 12)
 
   useEffect(() => {
@@ -96,18 +98,27 @@ export default function CatalogPage({ spec, onSelect, onAdd }: Props) {
         </div>
 
         <div className="mt-10 grid gap-10 lg:grid-cols-[220px_1fr]">
-          <aside className="space-y-8">
+          <aside
+            className={`${
+              filtersOpen ? 'grid' : 'hidden'
+            } gap-6 rounded border border-[color:var(--rm-border)] bg-white p-4 sm:grid-cols-3 lg:block lg:space-y-8 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0`}
+          >
             <div>
               <h2 className="rm-eyebrow text-ink-950">{lb('categories', lang)}</h2>
-              <div className="mt-4 flex flex-col items-start gap-2">
-                <a href="#/collections" className={`text-sm ${spec.scope === 'all' ? 'font-bold text-[color:var(--rm-gold)]' : 'text-[color:var(--rm-muted)] hover:text-ink-950'}`}>
+              <div className="mt-4 flex flex-wrap items-start gap-2 lg:flex-col lg:gap-1.5">
+                <a
+                  href="#/collections"
+                  className={`rounded-full border px-3 py-1 text-xs transition lg:rounded-none lg:border-0 lg:px-0 lg:py-1 lg:text-sm ${spec.scope === 'all' ? 'font-bold text-[color:var(--rm-gold)]' : 'text-[color:var(--rm-muted)] hover:text-ink-950'}`}
+                >
                   {lb('allProducts', lang)}
                 </a>
                 {data.categories.map((cat) => (
                   <a
                     key={cat.id}
                     href={categoryHref(cat.id)}
-                    className={`text-sm ${spec.scope === 'category' && spec.value === cat.id ? 'font-bold text-[color:var(--rm-gold)]' : 'text-[color:var(--rm-muted)] hover:text-ink-950'}`}
+                    className={`rounded-full border px-3 py-1 text-xs transition lg:rounded-none lg:border-0 lg:px-0 lg:py-1 lg:text-sm ${
+                      spec.scope === 'category' && spec.value === cat.id ? 'font-bold text-[color:var(--rm-gold)]' : 'text-[color:var(--rm-muted)] hover:text-ink-950'
+                    }`}
                   >
                     {L(cat.name)}
                   </a>
@@ -133,15 +144,18 @@ export default function CatalogPage({ spec, onSelect, onAdd }: Props) {
 
             <div>
               <h2 className="rm-eyebrow text-ink-950">{lb('price', lang)}</h2>
-              <div className="mt-4 flex flex-col items-start gap-2">
-                <a href="#/price/sale" className={`text-sm ${spec.scope === 'sale' ? 'font-bold text-[color:var(--rm-gold)]' : 'text-[color:var(--rm-muted)] hover:text-ink-950'}`}>
+              <div className="mt-4 flex flex-wrap items-start gap-2 lg:flex-col lg:gap-1.5">
+                <a
+                  href="#/price/sale"
+                  className={`rounded-full border px-3 py-1 text-xs transition lg:rounded-none lg:border-0 lg:px-0 lg:py-1 lg:text-sm ${spec.scope === 'sale' ? 'font-bold text-[color:var(--rm-gold)]' : 'text-[color:var(--rm-muted)] hover:text-ink-950'}`}
+                >
                   {lb('onSale', lang)}
                 </a>
                 {PRICE_RANGES.map((r) => (
                   <a
                     key={r.id}
                     href={priceHref(r.id)}
-                    className={`text-sm ${spec.scope === 'price' && spec.value === r.id ? 'font-bold text-[color:var(--rm-gold)]' : 'text-[color:var(--rm-muted)] hover:text-ink-950'}`}
+                    className={`rounded-full border px-3 py-1 text-xs transition lg:rounded-none lg:border-0 lg:px-0 lg:py-1 lg:text-sm ${spec.scope === 'price' && spec.value === r.id ? 'font-bold text-[color:var(--rm-gold)]' : 'text-[color:var(--rm-muted)] hover:text-ink-950'}`}
                   >
                     {lb(r.labelKey, lang)}
                   </a>
@@ -152,15 +166,27 @@ export default function CatalogPage({ spec, onSelect, onAdd }: Props) {
 
           <div>
             <div className="flex flex-col gap-3 border-b border-[color:var(--rm-border)] pb-5 sm:flex-row">
-              <div className="relative flex-1">
-                <Search size={16} className="absolute top-1/2 start-3 -translate-y-1/2 text-[color:var(--rm-muted)]" />
-                <input
-                  ref={searchRef}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={lb('searchProducts', lang)}
-                  className="rm-input w-full py-2.5 ps-10 pe-3 text-sm"
-                />
+              <div className="flex flex-1 gap-2">
+                <div className="relative flex-1">
+                  <Search size={16} className="absolute top-1/2 start-3 -translate-y-1/2 text-[color:var(--rm-muted)]" />
+                  <input
+                    ref={searchRef}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={lb('searchProducts', lang)}
+                    className="rm-input w-full py-2.5 ps-10 pe-3 text-sm"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen((v) => !v)}
+                  aria-expanded={filtersOpen}
+                  className={`flex shrink-0 items-center gap-1.5 rounded border px-3 py-2.5 text-xs font-bold transition lg:hidden ${
+                    filtersOpen ? 'border-[color:var(--rm-gold)] bg-[color:var(--rm-soft)] text-ink-950' : 'border-[color:var(--rm-border)] bg-white text-[color:var(--rm-muted)]'
+                  }`}
+                >
+                  {lb('filters', lang)}
+                </button>
               </div>
               <select
                 value={sort}
@@ -183,12 +209,25 @@ export default function CatalogPage({ spec, onSelect, onAdd }: Props) {
               <div className="mt-14 text-center">
                 <p className="rm-heading text-xl text-ink-950">{lb('noResults', lang)}</p>
                 <p className="mt-2 text-sm text-[color:var(--rm-muted)]">{lb('noResultsSub', lang)}</p>
-                <button
-                  onClick={() => setQuery('')}
-                  className="mt-5 border border-ink-950 px-6 py-2 text-xs font-bold tracking-[0.16em] text-ink-950 transition hover:bg-ink-950 hover:text-white"
-                >
-                  {lb('clear', lang)}
-                </button>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    onClick={() => setQuery('')}
+                    className="border border-ink-950 px-6 py-2 text-xs font-bold tracking-[0.16em] text-ink-950 transition hover:bg-ink-950 hover:text-white"
+                  >
+                    {lb('clear', lang)}
+                  </button>
+                  <a
+                    href={`https://wa.me/${data.settings.whatsapp}?text=${encodeURIComponent(
+                      (lang === 'ar' ? 'الاستفسار عن منتج غير موجود' : 'בירור על מוצר שאינו במלאי') +
+                        (query.trim() ? `\n${query.trim()}` : ''),
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center gap-2 border border-[#25D366] bg-[#25D366] px-6 py-2 text-xs font-bold tracking-[0.12em] text-white transition hover:brightness-110"
+                  >
+                    <WhatsAppIcon className="size-4" /> {lb('askMissing', lang)}
+                  </a>
+                </div>
               </div>
             ) : (
               <>
