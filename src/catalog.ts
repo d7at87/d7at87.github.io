@@ -1,5 +1,5 @@
 import { lb } from './cms/labels'
-import type { Lang, Product, SiteData } from './cms/types'
+import type { Lang, PriceRangeSetting, Product, SiteData } from './cms/types'
 import { hasExplicitPlacements, inPlacement, productCategoryIds } from './cms/product'
 
 export type Scope = 'all' | 'best' | 'new' | 'sale' | 'category' | 'brand' | 'price' | 'gifts'
@@ -23,6 +23,25 @@ export const PRICE_RANGES: PriceRange[] = [
   { id: '250-400', labelKey: 'range250400', test: (p) => p.priceNum >= 250 && p.priceNum < 400 },
   { id: '400plus', labelKey: 'over400', test: (p) => p.priceNum >= 400 },
 ]
+
+function rangeTest(r: PriceRangeSetting): (p: Product) => boolean {
+  const hasMin = typeof r.min === 'number' && Number.isFinite(r.min)
+  const hasMax = typeof r.max === 'number' && Number.isFinite(r.max)
+  if (hasMin || hasMax) {
+    return (p) => (!hasMin || p.priceNum >= (r.min ?? 0)) && (!hasMax || p.priceNum < (r.max ?? Number.POSITIVE_INFINITY))
+  }
+  return PRICE_RANGES.find((x) => x.id === r.id)?.test ?? (() => true)
+}
+
+/** نطاقات السعر المعروضة: الافتراضية أو ترتيب/تعديلات لوحة التحكم. */
+export function effectivePriceRanges(data: SiteData): PriceRange[] {
+  if (!Array.isArray(data.settings.priceRanges)) return PRICE_RANGES
+  return data.settings.priceRanges.map((r) => ({
+    id: r.id,
+    labelKey: r.labelKey || r.id,
+    test: rangeTest(r),
+  }))
+}
 
 const safeDecode = (v: string): string => {
   try {
@@ -50,7 +69,7 @@ export function parseHash(hash: string): PageSpec {
   if (parts[0] === 'brands' && parts[1]) return { kind: 'list', scope: 'brand', value: parts[1] }
   if (parts[0] === 'price' && parts[1]) {
     if (parts[1] === 'sale') return { kind: 'list', scope: 'sale' }
-    if (PRICE_RANGES.some((r) => r.id === parts[1])) return { kind: 'list', scope: 'price', value: parts[1] }
+    return { kind: 'list', scope: 'price', value: parts[1] }
   }
   return { kind: 'list', scope: 'all' }
 }
@@ -76,7 +95,7 @@ export function productsFor(data: SiteData, spec: PageSpec): Product[] {
     case 'brand':
       return visible.filter((p) => p.brand === spec.value)
     case 'price': {
-      const range = PRICE_RANGES.find((r) => r.id === spec.value)
+      const range = effectivePriceRanges(data).find((r) => r.id === spec.value)
       return range ? visible.filter(range.test) : visible
     }
     default:
@@ -95,7 +114,10 @@ export function pageTitle(spec: PageSpec, data: SiteData, lang: Lang): string {
     case 'gifts':
       return lb('giftSets', lang)
     case 'price': {
-      const range = PRICE_RANGES.find((r) => r.id === spec.value)
+      const custom = data.settings.priceRanges?.find((r) => r.id === spec.value)
+      const customTitle = custom?.title ? custom.title[lang] ?? custom.title.ar : ''
+      if (customTitle.trim()) return customTitle
+      const range = effectivePriceRanges(data).find((r) => r.id === spec.value)
       return range ? lb(range.labelKey, lang) : lb('shopByPrice', lang)
     }
     case 'brand':

@@ -5,12 +5,7 @@ import { parseHash } from './catalog'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import Reels from './components/Reels'
-import CampaignProducts from './components/rammahs/Campaign'
-import BrandSlider from './components/rammahs/BrandSlider'
-import { OnSaleRow } from './components/rammahs/ProductRows'
-import FeaturedCollections from './components/rammahs/FeaturedCollections'
-import ShopByPrice from './components/rammahs/ShopByPrice'
-import ProductRows from './components/rammahs/ProductRows'
+import StoreSections from './components/rammahs/StoreSections'
 import CatalogPage from './components/store/CatalogPage'
 import BrandsPage from './components/store/BrandsPage'
 import Footer from './components/Footer'
@@ -120,16 +115,7 @@ function Shell() {
 
             {/* نسخة كاملة من تصميم المتجر المستهدف بعد الريلز */}
             <div id="collection" className="scroll-mt-20">
-              <CampaignProducts onSelect={setSelected} onAdd={addToCart} />
-            </div>
-            <BrandSlider />
-            <OnSaleRow onSelect={setSelected} onAdd={addToCart} />
-            <div id="maison" className="scroll-mt-20">
-              <FeaturedCollections onSelect={setSelected} onAdd={addToCart} />
-            </div>
-            <ShopByPrice />
-            <div id="services" className="scroll-mt-20">
-              <ProductRows onSelect={setSelected} onAdd={addToCart} />
+              <StoreSections onSelect={setSelected} onAdd={addToCart} />
             </div>
           </>
         )}

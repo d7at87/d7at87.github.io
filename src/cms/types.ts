@@ -150,6 +150,23 @@ export interface PriceTile {
   visible?: boolean
 }
 
+export interface PriceRangeSetting extends PriceTile {
+  id: string
+  /** الحد الأدنى للسعر للنطاقات المخصصة/المعدلة */
+  min?: number
+  /** الحد الأقصى للسعر؛ غيابه = بلا حد أعلى */
+  max?: number
+  /** مفتاح ترجمة النطاق القديمة (under100, 100-150, ...) */
+  labelKey?: string
+}
+
+export interface SectionOverride {
+  title?: LText
+  subtitle?: LText
+  href?: string
+  viewAllLabel?: LText
+}
+
 export interface PwaSettings {
   appName?: string
   shortName?: string
@@ -195,6 +212,12 @@ export interface Settings {
   featuredCategoryIds?: string[]
   /**تخصيص بلاطات «تسوق حسب السعر» بالمعرف (under100, 100-150, ...) */
   priceTiles?: Record<string, PriceTile>
+  /** نطاقات «تسوق حسب السعر» مرتبة؛ undefined = النطاقات الافتراضية */
+  priceRanges?: PriceRangeSetting[]
+  /**تخصيص الأقسام الموجودة والمخصصة بالمفتاح */
+  sectionOverrides?: Record<string, SectionOverride>
+  /**ترتيب أقسام المتجر بعد الريلز */
+  sectionOrder?: string[]
   /**تخصيص تطبيق الهاتف القابل للتثبيت */
   pwa?: PwaSettings
   promo?: { code: string; pct: number }

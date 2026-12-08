@@ -217,6 +217,52 @@ function normSettings(s: Settings): Settings {
     featuredCategoryIds: Array.isArray(s.featuredCategoryIds)
       ? Array.from(new Set(s.featuredCategoryIds.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim())))
       : undefined,
+    sectionOrder: Array.isArray(s.sectionOrder)
+      ? Array.from(new Set(s.sectionOrder.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim())))
+      : undefined,
+    sectionOverrides: (() => {
+      const src = isObj(s.sectionOverrides) ? s.sectionOverrides : {}
+      const out: NonNullable<Settings['sectionOverrides']> = {}
+      for (const [key, raw] of Object.entries(src)) {
+        if (!key || !isObj(raw)) continue
+        const title = raw.title ? normLText(deepMerge({ ar: '', he: '' }, raw.title)) : undefined
+        const subtitle = raw.subtitle ? normLText(deepMerge({ ar: '', he: '' }, raw.subtitle)) : undefined
+        const viewAllLabel = raw.viewAllLabel ? normLText(deepMerge({ ar: '', he: '' }, raw.viewAllLabel)) : undefined
+        out[key] = {
+          title: title && (title.ar.trim() || title.he.trim()) ? title : undefined,
+          subtitle: subtitle && (subtitle.ar.trim() || subtitle.he.trim()) ? subtitle : undefined,
+          href: str(raw.href).trim() || undefined,
+          viewAllLabel: viewAllLabel && (viewAllLabel.ar.trim() || viewAllLabel.he.trim()) ? viewAllLabel : undefined,
+        }
+      }
+      return out
+    })(),
+    priceRanges: (() => {
+      if (!Array.isArray(s.priceRanges)) return undefined
+      const ids = new Set<string>()
+      return s.priceRanges.filter(isObj).map((raw, i) => {
+        const id = str(raw.id).trim() || `price-${i + 1}`
+        let unique = id
+        let n = i + 1
+        while (ids.has(unique)) {
+          unique = `${id}-${n}`
+          n += 1
+        }
+        ids.add(unique)
+        const title = raw.title ? normLText(deepMerge({ ar: '', he: '' }, raw.title)) : undefined
+        const min = Number(raw.min)
+        const max = Number(raw.max)
+        return {
+          id: unique,
+          title: title && (title.ar.trim() || title.he.trim()) ? title : undefined,
+          image: str(raw.image).trim() || undefined,
+          visible: raw.visible !== false ? undefined : false,
+          labelKey: str(raw.labelKey).trim() || undefined,
+          min: Number.isFinite(min) && min >= 0 ? clamp(min, 0, 1e9, 0) : undefined,
+          max: Number.isFinite(max) && max >= 0 ? clamp(max, 0, 1e9, max) : undefined,
+        }
+      })
+    })(),
     priceTiles: (() => {
       const src = isObj(s.priceTiles) ? s.priceTiles : {}
       const out: NonNullable<Settings['priceTiles']> = {}

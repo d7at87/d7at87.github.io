@@ -28,10 +28,11 @@ import {
   Eraser,
   X,
 } from 'lucide-react'
-import type { Category, Content, LText, Product, PwaSettings } from '../cms/types'
+import type { Category, Content, LText, PriceRangeSetting, Product, PwaSettings, SectionOverride } from '../cms/types'
 import { useSite } from '../cms/store'
 import { PLACEMENTS, productCategoryIds, productImages } from '../cms/product'
 import { PRICE_RANGES } from '../catalog'
+import { DEFAULT_SECTION_ORDER, orderedSectionKeys } from '../cms/sections'
 import { compressImage, listLocalMedia, saveMediaSmart, useMediaURL } from '../cms/media'
 import { removeImageBackground, type BgProgress } from '../cms/bgRemove'
 import { downloadBlob, encodeImage, trimTransparent, type FrameAspect } from '../cms/imageTools'
@@ -1589,12 +1590,20 @@ function CatsTab() {
   const explicitlySelected = Array.isArray(data.settings.featuredCategoryIds)
   const selectedFeatured = data.settings.featuredCategoryIds ?? []
   const defaultFeatured = data.categories.slice(0, 4).map((c) => c.id)
-  const isFeaturedChecked = (id: string) =>
-    explicitlySelected ? selectedFeatured.includes(id) : defaultFeatured.includes(id)
+  const knownCategoryIds = new Set(data.categories.map((c) => c.id))
+  const effectiveFeatured = (explicitlySelected ? selectedFeatured : defaultFeatured).filter((id) => knownCategoryIds.has(id))
+  const isFeaturedChecked = (id: string) => effectiveFeatured.includes(id)
   const toggleFeatured = (id: string) => {
-    const base = explicitlySelected ? selectedFeatured : defaultFeatured
-    const checked = base.includes(id)
-    patchSettings({ featuredCategoryIds: checked ? base.filter((x) => x !== id) : [...base, id] })
+    const checked = effectiveFeatured.includes(id)
+    patchSettings({ featuredCategoryIds: checked ? effectiveFeatured.filter((x) => x !== id) : [...effectiveFeatured, id] })
+  }
+  const moveFeatured = (i: number, dir: -1 | 1) => {
+    const target = i + dir
+    if (target < 0 || target >= effectiveFeatured.length) return
+    const next = [...effectiveFeatured]
+    const [item] = next.splice(i, 1)
+    if (item) next.splice(target, 0, item)
+    patchSettings({ featuredCategoryIds: next })
   }
 
   return (
@@ -1654,6 +1663,24 @@ function CatsTab() {
           ))}
           {data.categories.length === 0 && <p className="text-xs text-ink-500">لا توجد تصنيفات.</p>}
         </div>
+        {effectiveFeatured.length > 0 && (
+          <div className="mt-4 space-y-2 border-t border-ink-950/10 pt-3">
+            <p className="text-[11px] font-bold text-ink-600">ترتيب المجموعات المختارة</p>
+            {effectiveFeatured.map((id, i) => {
+              const cat = data.categories.find((c) => c.id === id)
+              if (!cat) return null
+              return (
+                <div key={`order-${id}`} className="flex items-center justify-between gap-2 rounded bg-ivory-100 px-3 py-2 text-xs">
+                  <span className="font-bold text-ink-800">{cat.name.ar || cat.name.he || cat.id}</span>
+                  <div className="flex items-center gap-1">
+                    <button type="button" disabled={i === 0} onClick={() => moveFeatured(i, -1)} aria-label="up" className="grid size-7 place-items-center text-ink-700 ring-1 ring-ink-950/10 disabled:opacity-30"><ArrowUp size={12} /></button>
+                    <button type="button" disabled={i === effectiveFeatured.length - 1} onClick={() => moveFeatured(i, 1)} aria-label="down" className="grid size-7 place-items-center text-ink-700 ring-1 ring-ink-950/10 disabled:opacity-30"><ArrowDown size={12} /></button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {data.categories.map((c) => (
@@ -1981,160 +2008,361 @@ const STORE_SECTIONS: { key: string; label: string; mode: 'rail' | 'grid' }[] = 
   { key: 'niche', label: 'عطور النيش', mode: 'grid' },
 ]
 
+
+const EMPTY_LTEXT: LText = { ar: '', he: '' }
+
+function sectionDefaultHref(key: string): string {
+  if (key === 'blackFriday' || key === 'onSale') return '#/price/sale'
+  if (key === 'brands') return '#/brands'
+  if (key === 'featured' || key === 'price' || key === 'gifts') return key === 'gifts' ? '#/gifts' : '#/collections'
+  if (key === 'new') return '#/collections/new'
+  if (key === 'best') return '#/collections/best'
+  return '#/collections'
+}
+
+function ViewAllTargetPicker({ value, onChange }: { value: string; onChange: (href: string) => void }) {
+  const { data } = useSite()
+  const targets = [
+    { value: '#/', label: 'الرئيسية' },
+    { value: '#collection', label: 'قسم المنتجات على الرئيسية' },
+    { value: '#maison', label: 'مجموعات مختارة' },
+    { value: '#/collections', label: 'كل المنتجات' },
+    { value: '#/collections/new', label: 'وصل حديثاً' },
+    { value: '#/collections/best', label: 'الأكثر مبيعاً' },
+    { value: '#/gifts', label: 'مجموعات الهدايا' },
+    { value: '#/price/sale', label: 'العروض' },
+    { value: '#/brands', label: 'كل الماركات' },
+  ]
+  const configuredPriceRanges = Array.isArray(data.settings.priceRanges)
+    ? data.settings.priceRanges
+    : PRICE_RANGES.map((r) => ({ id: r.id, labelKey: r.labelKey }))
+  const priceTargets = configuredPriceRanges.map((r) => ({
+    value: `#/price/${encodeURIComponent(r.id)}`,
+    label: ('title' in r && r.title ? r.title.ar || r.title.he : '') || ('labelKey' in r && r.labelKey ? r.labelKey : '') || r.id,
+  }))
+  const categoryTargets = data.categories.map((c) => ({ value: `#/collections/${encodeURIComponent(c.id)}`, label: c.name.ar || c.name.he || c.id }))
+  const brandTargets = data.brands.map((b) => ({ value: `#/brands/${encodeURIComponent(b)}`, label: b }))
+  const known = [...targets, ...priceTargets, ...categoryTargets, ...brandTargets]
+  const valueIsCustom = Boolean(value) && !known.some((x) => x.value === value)
+  const [customMode, setCustomMode] = useState(valueIsCustom)
+  const custom = customMode || valueIsCustom
+  const selectValue = custom ? '__custom__' : value
+
+  return (
+    <div className="space-y-2">
+      <select
+        value={selectValue}
+        onChange={(e) => {
+          if (e.target.value === '__custom__') {
+            setCustomMode(true)
+            if (!valueIsCustom) onChange(value || '#/')
+          } else {
+            setCustomMode(false)
+            onChange(e.target.value)
+          }
+        }}
+        className={inp}
+      >
+        <option value="">اختر وجهة «عرض الكل»...</option>
+        <optgroup label="الصفحات">
+          {targets.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+        </optgroup>
+        <optgroup label="التسوق حسب السعر">
+          {priceTargets.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+        </optgroup>
+        <optgroup label="التصنيفات">
+          {categoryTargets.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+        </optgroup>
+        <optgroup label="الماركات">
+          {brandTargets.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+        </optgroup>
+        <option value="__custom__">رابط مخصص...</option>
+      </select>
+      {custom && <input value={value} onChange={(e) => onChange(e.target.value)} className={inp} dir="ltr" placeholder="#/..." />}
+      {selectValue === '__custom__' && !custom && <input value={value} onChange={(e) => onChange(e.target.value)} className={inp} dir="ltr" placeholder="#/..." />}
+    </div>
+  )
+}
+
 function LayoutTab() {
   const { data, patchSettings } = useSite()
   const s = data.settings
   const layouts = s.layouts ?? {}
   const visibility = s.visibility ?? {}
   const customSections = s.customSections ?? []
+  const overrides = s.sectionOverrides ?? {}
+  const customByKey = new Map(customSections.map((sec) => [sec.key, sec]))
+  const builtinByKey = new Map(STORE_SECTIONS.map((sec) => [sec.key, sec]))
+  const customKeys = customSections.map((sec) => sec.key)
+  const orderedKeys = orderedSectionKeys(s.sectionOrder, customKeys, false)
 
-  const setCustomSections = (next: typeof customSections) => patchSettings({ customSections: next })
-  const patchSection = (i: number, patch: Partial<(typeof customSections)[number]>) =>
-    setCustomSections(customSections.map((sec, j) => (j === i ? { ...sec, ...patch } : sec)))
-  const moveSection = (i: number, dir: -1 | 1) => {
+  const priceRangeRows: PriceRangeSetting[] = Array.isArray(s.priceRanges)
+    ? s.priceRanges
+    : PRICE_RANGES.map((range) => ({ id: range.id, labelKey: range.labelKey, ...(s.priceTiles?.[range.id] ?? {}) }))
+  const setPriceRanges = (next: PriceRangeSetting[]) => patchSettings({ priceRanges: next })
+  const patchPriceRange = (i: number, patch: Partial<PriceRangeSetting>) =>
+    setPriceRanges(priceRangeRows.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  const movePriceRange = (i: number, dir: -1 | 1) => {
     const target = i + dir
-    if (target < 0 || target >= customSections.length) return
-    const next = [...customSections]
+    if (target < 0 || target >= priceRangeRows.length) return
+    const next = [...priceRangeRows]
     const [item] = next.splice(i, 1)
     if (item) next.splice(target, 0, item)
-    setCustomSections(next)
+    setPriceRanges(next)
   }
+  const addPriceRange = () => {
+    setPriceRanges([
+      ...priceRangeRows,
+      { id: `price-${Date.now()}`, title: { ar: '', he: '' }, min: undefined, max: undefined, visible: true },
+    ])
+  }
+
+  const setOrder = (next: string[]) => patchSettings({ sectionOrder: next })
+  const moveSection = (i: number, dir: -1 | 1) => {
+    const target = i + dir
+    if (target < 0 || target >= orderedKeys.length) return
+    const next = [...orderedKeys]
+    const [item] = next.splice(i, 1)
+    if (item) next.splice(target, 0, item)
+    setOrder(next)
+  }
+
+  const patchCustomSection = (key: string, patch: Partial<(typeof customSections)[number]>) =>
+    patchSettings({ customSections: customSections.map((sec) => (sec.key === key ? { ...sec, ...patch } : sec)) })
+
+  const patchMeta = (key: string, patch: Partial<SectionOverride>) =>
+    patchSettings({ sectionOverrides: { ...overrides, [key]: { ...(overrides[key] ?? {}), ...patch } } })
+
   const addSection = () => {
     const id = `sec-${Date.now()}`
-    setCustomSections([
-      ...customSections,
-      {
-        id,
-        key: id,
-        title: { ar: '', he: '' },
-        subtitle: { ar: '', he: '' },
-        href: '',
-        mode: 'grid',
-        visible: true,
-      },
-    ])
+    patchSettings({
+      customSections: [
+        ...customSections,
+        {
+          id,
+          key: id,
+          title: { ar: '', he: '' },
+          subtitle: { ar: '', he: '' },
+          href: '',
+          mode: 'grid',
+          visible: true,
+        },
+      ],
+      sectionOrder: [...orderedKeys, id],
+    })
+  }
+
+  const removeCustomSection = (key: string) => {
+    patchSettings({
+      customSections: customSections.filter((sec) => sec.key !== key),
+      sectionOrder: orderedKeys.filter((x) => x !== key),
+      sectionOverrides: Object.fromEntries(Object.entries(s.sectionOverrides ?? {}).filter(([k]) => k !== key)),
+    })
+  }
+
+  const removeSection = (key: string) => {
+    if (customByKey.has(key)) {
+      removeCustomSection(key)
+      return
+    }
+    patchSettings({
+      sectionOrder: orderedKeys.filter((x) => x !== key),
+      visibility: { ...visibility, [key]: false },
+    })
+  }
+
+  const removedBuiltins = (DEFAULT_SECTION_ORDER as readonly string[]).filter((key) => !orderedKeys.includes(key))
+  const addExistingSection = (key: string) => {
+    patchSettings({
+      sectionOrder: [...orderedKeys, key],
+      visibility: { ...visibility, [key]: true },
+    })
   }
 
   return (
     <div className="space-y-4">
       <div className="border border-ink-950/10 bg-white p-5">
-        <p className="mb-1 text-sm font-bold text-ink-950">عرض أقسام المتجر بعد الريلز</p>
+        <p className="mb-1 text-sm font-bold text-ink-950">الأقسام وترتيبها</p>
         <p className="text-xs leading-6 text-ink-500">
-          اختر لكل قسم طريقة العرض: <b>جانبي</b> (بجانب بعض مع تمرير، مثل تسوّق حسب السعر) أو <b>شبكة ٤ أعمدة</b> (فوق بعض، مثل وصل حديثاً).
-          يمكنك أيضاً إخفاء أي قسم دون حذف بياناته. التغيير يظهر فوراً في المتجر، وبعد النشر يظهر للزوار.
+          اختر لكل قسم طريقة العرض: <b>جانبي</b> أو <b>شبكة ٤ أعمدة</b>، وإظهار/إخفاء، وحرّك <b>كل الأقسام</b> للأعلى أو للأسفل.
+          الأقسام المخصصة يمكن إضافتها وحذفها وتعديلها. الترتيب ينطبق على أقسام المتجر بعد الريلز، والرئيسية/الريلز تبقى أعلى.
         </p>
-      </div>
-      <div className="border border-ink-950/10 bg-white p-5">
-        {STORE_SECTIONS.map((sec) => (
-          <div key={sec.key} className="grid items-center gap-3 border-b border-ink-950/10 py-4 last:border-0 md:grid-cols-[1fr_140px_180px]">
-            <p className="text-sm font-bold text-ink-950">{sec.label}</p>
-            <label className="flex items-center gap-2 text-xs font-bold text-ink-700">
-              <input
-                type="checkbox"
-                checked={visibility[sec.key] !== false}
-                onChange={(e) => patchSettings({ visibility: { ...visibility, [sec.key]: e.target.checked } })}
-                className="size-4 accent-[#8b6914]"
-              />
-              إظهار القسم
-            </label>
-            <select
-              value={layouts[sec.key] ?? sec.mode}
-              onChange={(e) => patchSettings({ layouts: { ...layouts, [sec.key]: e.target.value as 'rail' | 'grid' } })}
-              className={inp}
-            >
-              <option value="rail">عرض جانبي (تمرير)</option>
-              <option value="grid">شبكة ٤ أعمدة</option>
-            </select>
-          </div>
-        ))}
-      </div>
-
-
-      <div className="border border-ink-950/10 bg-white p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="mb-1 text-sm font-bold text-ink-950">الأقسام المخصصة</p>
-            <p className="text-xs leading-5 text-ink-500">
-              أضف أي قسم منتجات، عدّل الاسم والشرح والرابط والعرض، وحرّكه للأعلى أو للأسفل. ثم اختر القسم داخل كل منتج من «يظهر في الأقسام».
-            </p>
-          </div>
-          <button type="button" onClick={addSection} className="flex items-center gap-1.5 bg-ink-950 px-4 py-2 text-xs font-bold text-ivory-50 hover:bg-gold-600">
-            <Plus size={13} /> إضافة قسم
-          </button>
-        </div>
-
-        {customSections.length === 0 ? (
-          <p className="rounded bg-ivory-100 p-4 text-center text-xs text-ink-500">لا توجد أقسام مخصصة.</p>
-        ) : (
-          <div className="space-y-4">
-            {customSections.map((sec, i) => (
-              <div key={sec.id} className="space-y-3 border border-ink-950/10 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-ink-500">{sec.key}</span>
-                  <div className="flex items-center gap-1">
-                    <button type="button" disabled={i === 0} onClick={() => moveSection(i, -1)} aria-label="up" className="grid size-8 place-items-center text-ink-700 ring-1 ring-ink-950/10 disabled:opacity-30">
-                      <ArrowUp size={14} />
-                    </button>
-                    <button type="button" disabled={i === customSections.length - 1} onClick={() => moveSection(i, 1)} aria-label="down" className="grid size-8 place-items-center text-ink-700 ring-1 ring-ink-950/10 disabled:opacity-30">
-                      <ArrowDown size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (window.confirm(`حذف قسم «${sec.title.ar || sec.title.he || sec.key}»؟`)) setCustomSections(customSections.filter((_, j) => j !== i))
-                      }}
-                      aria-label="remove"
-                      className="grid size-8 place-items-center text-red-700 ring-1 ring-red-700/20 hover:bg-red-700 hover:text-white"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <LPair label="اسم القسم" value={sec.title} onChange={(v) => patchSection(i, { title: v })} />
-                  <LPair label="شرح القسم (اختياري)" value={sec.subtitle ?? { ar: '', he: '' }} onChange={(v) => patchSection(i, { subtitle: v })} />
-                  <SRow label="رابط «عرض الكل»">
-                    <input value={sec.href ?? ''} onChange={(e) => patchSection(i, { href: e.target.value })} className={inp} dir="ltr" placeholder="#/collections" />
-                  </SRow>
-                  <SRow label="طريقة العرض">
-                    <select value={sec.mode ?? layouts[sec.key] ?? 'grid'} onChange={(e) => patchSection(i, { mode: e.target.value as 'rail' | 'grid' })} className={inp}>
-                      <option value="rail">عرض جانبي (تمرير)</option>
-                      <option value="grid">شبكة ٤ أعمدة</option>
-                    </select>
-                  </SRow>
-                </div>
-                <label className="flex items-center gap-2 text-xs font-bold text-ink-700">
-                  <input type="checkbox" checked={sec.visible !== false && visibility[sec.key] !== false} onChange={(e) => patchSection(i, { visible: e.target.checked })} className="size-4 accent-[#8b6914]" />
-                  إظهار القسم
-                </label>
-              </div>
-            ))}
-          </div>
+        <button type="button" onClick={addSection} className="mt-3 flex items-center gap-1.5 bg-ink-950 px-4 py-2 text-xs font-bold text-ivory-50 hover:bg-gold-600">
+          <Plus size={13} /> إضافة قسم
+        </button>
+        {removedBuiltins.length > 0 && (
+          <details className="mt-3 rounded border border-ink-950/10 bg-ivory-100 p-3">
+            <summary className="cursor-pointer text-xs font-bold text-ink-800">إضافة قسم موجود سابقاً / محذوف</summary>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {removedBuiltins.map((key) => (
+                <button key={key} type="button" onClick={() => addExistingSection(key)} className="flex items-center gap-1 border border-ink-950 px-3 py-1.5 text-xs font-bold text-ink-950 hover:bg-ink-950 hover:text-ivory-50">
+                  <Plus size={12} /> {builtinByKey.get(key)?.label ?? key}
+                </button>
+              ))}
+            </div>
+          </details>
         )}
       </div>
 
       <div className="border border-ink-950/10 bg-white p-5">
-        <p className="mb-1 text-sm font-bold text-ink-950">تسوق حسب السعر</p>
-        <p className="mb-4 text-xs leading-5 text-ink-500">اختر البلاطات التي تظهر، غيّر العنوان، وارفع صورة أو اختر من مكتبة الصور أو أزل الصورة التلقائية. البلاطات بلا صورة تختار منتجاً مناسباً تلقائياً.</p>
-        <div className="space-y-4">
-          {PRICE_RANGES.map((range) => {
-            const current = s.priceTiles?.[range.id] ?? {}
-            const patchTile = (patch: Partial<{ title?: { ar: string; he: string }; image?: string; visible?: boolean }>) =>
-              patchSettings({ priceTiles: { ...(s.priceTiles ?? {}), [range.id]: { ...current, ...patch } } })
-            return (
-              <div key={range.id} className="space-y-3 border-t border-ink-950/10 pt-3 first:border-0 first:pt-0">
-                <label className="flex items-center gap-2 text-xs font-bold text-ink-800">
-                  <input type="checkbox" checked={current.visible !== false} onChange={(e) => patchTile({ visible: e.target.checked })} className="size-4 accent-[#8b6914]" />
-                  {current.title?.ar || current.title?.he || range.labelKey}
+        {orderedKeys.map((key, i) => {
+          const builtin = builtinByKey.get(key)
+          const custom = customByKey.get(key)
+          const visibleChecked = visibility[key] !== false && (custom ? custom.visible !== false : true)
+          const customIdx = customSections.findIndex((sec) => sec.key === key)
+          const meta = overrides[key] ?? {}
+          const title =
+            custom?.title.ar || custom?.title.he || custom?.key ||
+            meta.title?.ar || meta.title?.he ||
+            builtin?.label || key
+          const mode = layouts[key] ?? custom?.mode ?? builtin?.mode ?? 'grid'
+
+          return (
+            <div key={key} className="space-y-3 border-b border-ink-950/10 py-4 last:border-0">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex shrink-0 items-center gap-1">
+                  <button type="button" disabled={i === 0} onClick={() => moveSection(i, -1)} aria-label="up" className="grid size-8 place-items-center text-ink-700 ring-1 ring-ink-950/10 transition hover:bg-ink-950 hover:text-ivory-50 disabled:opacity-30">
+                    <ArrowUp size={14} />
+                  </button>
+                  <button type="button" disabled={i === orderedKeys.length - 1} onClick={() => moveSection(i, 1)} aria-label="down" className="grid size-8 place-items-center text-ink-700 ring-1 ring-ink-950/10 transition hover:bg-ink-950 hover:text-ivory-50 disabled:opacity-30">
+                    <ArrowDown size={14} />
+                  </button>
+                </div>
+
+                <div className="min-w-[180px] flex-1">
+                  {custom ? (
+                    <LPair label="اسم القسم" value={custom.title} onChange={(v) => patchCustomSection(key, { title: v })} />
+                  ) : (
+                    <LPair
+                      label="اسم القسم"
+                      value={meta.title ?? { ar: builtin?.label ?? key, he: builtin?.label ?? key }}
+                      onChange={(v) => patchMeta(key, { title: v })}
+                    />
+                  )}
+                </div>
+
+                <label className="flex items-center gap-2 text-xs font-bold text-ink-700">
+                  <input
+                    type="checkbox"
+                    checked={visibleChecked}
+                    onChange={(e) => {
+                      const checked = e.target.checked
+                      if (custom) patchCustomSection(key, { visible: checked })
+                      patchSettings({ visibility: { ...visibility, [key]: checked } })
+                    }}
+                    className="size-4 accent-[#8b6914]"
+                  />
+                  إظهار القسم
                 </label>
-                <LPair label="عنوان البلاط" value={current.title ?? { ar: '', he: '' }} onChange={(v) => patchTile({ title: v })} />
-                <ImageField label={`صورة ${range.id}`} hint="اختياري — تظهر هذه الصورة بدل الصورة التلقائية للمنتج." image={current.image} onChange={(image) => patchTile({ image })} />
+
+                <select
+                  value={mode}
+                  onChange={(e) => {
+                    const value = e.target.value as 'rail' | 'grid'
+                    patchSettings({ layouts: { ...layouts, [key]: value } })
+                    if (customIdx >= 0) patchCustomSection(key, { mode: value })
+                  }}
+                  className={`${inp} max-w-[180px]`}
+                >
+                  <option value="rail">عرض جانبي (تمرير)</option>
+                  <option value="grid">شبكة ٤ أعمدة</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm(`حذف قسم «${title}»؟`)) removeSection(key)
+                  }}
+                  aria-label="remove"
+                  className="grid size-8 place-items-center text-red-700 ring-1 ring-red-700/20 transition hover:bg-red-700 hover:text-white"
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
-            )
-          })}
-        </div>
+
+              <div className="grid gap-3 ps-10 md:grid-cols-2">
+                <LPair
+                  label="شرح القسم (اختياري)"
+                  value={custom?.subtitle ?? meta.subtitle ?? EMPTY_LTEXT}
+                  onChange={(v) => (custom ? patchCustomSection(key, { subtitle: v }) : patchMeta(key, { subtitle: v }))}
+                />
+                <div>
+                  <p className="mb-2 text-[11px] font-bold text-ink-600">رابط «عرض الكل»</p>
+                  <ViewAllTargetPicker
+                    value={custom?.href ?? meta.href ?? sectionDefaultHref(key)}
+                    onChange={(href) => (custom ? patchCustomSection(key, { href }) : patchMeta(key, { href }))}
+                  />
+                </div>
+                <LPair
+                  label="عنوان زر «عرض الكل» (اختياري)"
+                  value={meta.viewAllLabel ?? EMPTY_LTEXT}
+                  onChange={(v) => patchMeta(key, { viewAllLabel: v })}
+                />
+                {custom && <p className="text-[10px] text-ink-500">مفتاح القسم لاختياره داخل المنتجات: <span dir="ltr">{key}</span></p>}
+              </div>
+            </div>
+          )
+        })}
       </div>
 
+      <div className="border border-ink-950/10 bg-white p-5">
+        <p className="mb-1 text-sm font-bold text-ink-950">تسوق حسب السعر</p>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs leading-5 text-ink-500">اختر البلاطات التي تظهر، غيّر العنوان، وارفع صورة أو اختر من مكتبة الصور أو أزل الصورة التلقائية. البلاطات بلا صورة تختار منتجاً مناسباً تلقائياً.</p>
+          <button type="button" onClick={addPriceRange} className="flex items-center gap-1.5 bg-ink-950 px-3 py-1.5 text-xs font-bold text-ivory-50 hover:bg-gold-600"><Plus size={12} /> إضافة بلاطة</button>
+        </div>
+        <div className="space-y-4">
+          {priceRangeRows.map((current, i) => (
+              <div key={current.id} className="space-y-3 border-t border-ink-950/10 pt-3 first:border-0 first:pt-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 text-xs font-bold text-ink-800">
+                    <input type="checkbox" checked={current.visible !== false} onChange={(e) => patchPriceRange(i, { visible: e.target.checked })} className="size-4 accent-[#8b6914]" />
+                    إظهار البلاطة
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <button type="button" disabled={i === 0} onClick={() => movePriceRange(i, -1)} aria-label="up" className="grid size-8 place-items-center text-ink-700 ring-1 ring-ink-950/10 disabled:opacity-30"><ArrowUp size={13} /></button>
+                    <button type="button" disabled={i === priceRangeRows.length - 1} onClick={() => movePriceRange(i, 1)} aria-label="down" className="grid size-8 place-items-center text-ink-700 ring-1 ring-ink-950/10 disabled:opacity-30"><ArrowDown size={13} /></button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`حذف بلاطة «${current.title?.ar || current.title?.he || current.id}»؟`)) setPriceRanges(priceRangeRows.filter((_, j) => j !== i))
+                      }}
+                      aria-label="remove"
+                      className="grid size-8 place-items-center text-red-700 ring-1 ring-red-700/20 hover:bg-red-700 hover:text-white"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+                <LPair label="عنوان البلاط" value={current.title ?? { ar: '', he: '' }} onChange={(v) => patchPriceRange(i, { title: v })} />
+                <ImageField label={`صورة ${current.id}`} hint="اختياري — تظهر هذه الصورة بدل الصورة التلقائية للمنتج." image={current.image} onChange={(image) => patchPriceRange(i, { image })} />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <SRow label="أدنى سعر">
+                    <input
+                      type="number"
+                      min={0}
+                      value={current.min ?? ''}
+                      onChange={(e) => patchPriceRange(i, { min: e.target.value === '' ? undefined : Number(e.target.value) })}
+                      className={inp}
+                      placeholder={current.id === 'under100' ? '0' : 'اختياري'}
+                    />
+                  </SRow>
+                  <SRow label="أعلى سعر (غير مشمول)">
+                    <input
+                      type="number"
+                      min={0}
+                      value={current.max ?? ''}
+                      onChange={(e) => patchPriceRange(i, { max: e.target.value === '' ? undefined : Number(e.target.value) })}
+                      className={inp}
+                      placeholder="بلا حد / اختياري"
+                    />
+                  </SRow>
+                </div>
+                {current.labelKey && !current.title?.ar && !current.title?.he && <p className="text-[10px] text-ink-500">التسمية الأصلية: {current.labelKey}</p>}
+              </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

@@ -4,6 +4,8 @@ import { hasExplicitPlacements, inPlacement, productCategoryIds, type PlacementK
 import { categoryHref } from '../../catalog'
 import { RamCard, RamDivider, RamLayout, RamTitle, RamViewAll, useStoreSection } from './RamParts'
 
+const EMPTY_LTEXT = { ar: '', he: '' }
+
 interface RowProps {
   onSelect: (p: Product) => void
   onAdd: (id: string) => void
@@ -49,16 +51,18 @@ function sectionItems(
 }
 
 export function OnSaleRow({ onSelect, onAdd }: RowProps) {
-  const { data, t } = useSite()
+  const { data, t, L } = useSite()
   const section = useStoreSection('onSale', 'grid')
   const visible = data.products.filter((p) => !p.hidden)
+  const meta = data.settings.sectionOverrides?.onSale ?? {}
   const items = sectionItems(visible, 'offers', (list) => list.filter((p) => inPlacement(p, 'offers')), 12)
   if (!section.visible || items.length === 0) return null
 
   return (
     <section className="rm bg-white px-0 py-12 lg:py-14">
       <div className="rm-container">
-        <h2 className="rm-h2">{t('onSale')}</h2>
+        <h2 className="rm-h2">{L(meta.title ?? EMPTY_LTEXT) || t('onSale')}</h2>
+        {L(meta.subtitle ?? EMPTY_LTEXT) && <p className="rm-subtitle">{L(meta.subtitle ?? EMPTY_LTEXT)}</p>}
         <div className="mt-9">
           <RamLayout mode={section.mode}>
             {items.map((p) => (
@@ -66,16 +70,17 @@ export function OnSaleRow({ onSelect, onAdd }: RowProps) {
             ))}
           </RamLayout>
         </div>
-        <RamViewAll href="#/price/sale" label={t('viewAll')} />
+        <RamViewAll href={meta.href || '#/price/sale'} label={L(meta.viewAllLabel ?? EMPTY_LTEXT) || t('viewAll')} />
       </div>
     </section>
   )
 }
 
-export default function ProductRows({ onSelect, onAdd }: RowProps) {
+export default function ProductRows({ onSelect, onAdd, onlyKey }: RowProps & { onlyKey?: string }) {
   const { data, lang, t, L } = useSite()
   const layouts = data.settings.layouts ?? {}
   const visibility = data.settings.visibility ?? {}
+  const overrides = data.settings.sectionOverrides ?? {}
   const visible = data.products.filter((p) => !p.hidden)
   const firstCat = data.categories[0]?.id ?? ''
   const lastCat = data.categories[data.categories.length - 1]?.id ?? ''
@@ -143,6 +148,61 @@ export default function ProductRows({ onSelect, onAdd }: RowProps) {
     }))
     .filter((sec) => sec.items.length > 0)
 
+  if (onlyKey) {
+    const custom = customSections.find((sec) => sec.key === onlyKey)
+    if (custom) {
+      const meta = overrides[custom.key] ?? {}
+      return (
+        <section className="rm bg-white px-0 py-12 lg:py-14">
+          <div className="rm-container">
+            <RamTitle title={L(meta.title ?? EMPTY_LTEXT) || L(custom.title)} sub={L(meta.subtitle ?? EMPTY_LTEXT) || (custom.subtitle ? L(custom.subtitle) : undefined)} />
+            <div className="mt-9">
+              <RamLayout mode={(layouts[custom.key] ?? custom.mode ?? 'grid') as 'rail' | 'grid'}>
+                {custom.items.map((p) => (
+                  <RamCard key={p.id} perfume={p} onSelect={onSelect} onAdd={onAdd} />
+                ))}
+              </RamLayout>
+            </div>
+            <RamViewAll
+              href={custom.href || meta.href || '#/collections'}
+              label={L(meta.viewAllLabel ?? EMPTY_LTEXT) || t('viewAll')}
+            />
+          </div>
+        </section>
+      )
+    }
+
+    const row = rows.find((x) => x.key === onlyKey)
+    if (!row) return null
+    const meta = overrides[row.key] ?? {}
+    const title = L(meta.title ?? EMPTY_LTEXT) || row.title
+    const subtitle = L(meta.subtitle ?? EMPTY_LTEXT)
+    return (
+      <section className="rm bg-white px-0 py-12 lg:py-14">
+        <div className="rm-container">
+          <h2
+            className={
+              row.heading === 'bold'
+                ? 'rm-heading mx-auto text-center text-[clamp(1.5rem,2.6vw,1.85rem)] text-[#1c1c1c]'
+                : 'rm-h2'
+            }
+          >
+            {title}
+          </h2>
+          {subtitle && <p className="rm-subtitle mx-auto max-w-2xl text-center">{subtitle}</p>}
+          <div className="mt-9">
+            <RamLayout mode={(layouts[row.key] ?? 'grid') as 'rail' | 'grid'}>
+              {row.items.map((p) => (
+                <RamCard key={p.id} perfume={p} onSelect={onSelect} onAdd={onAdd} badge={row.badge} badgeClass={row.badgeClass} />
+              ))}
+            </RamLayout>
+          </div>
+          <RamViewAll href={meta.href || row.href} label={L(meta.viewAllLabel ?? EMPTY_LTEXT) || t('viewAll')} />
+        </div>
+      </section>
+    )
+  }
+
   if (rows.length === 0 && customSections.length === 0) return null
 
   return (
@@ -201,4 +261,9 @@ export default function ProductRows({ onSelect, onAdd }: RowProps) {
       ))}
     </div>
   )
+}
+
+
+export function ProductRow({ sectionKey, onSelect, onAdd }: RowProps & { sectionKey: string }) {
+  return <ProductRows onlyKey={sectionKey} onSelect={onSelect} onAdd={onAdd} />
 }

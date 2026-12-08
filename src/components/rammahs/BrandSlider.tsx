@@ -17,8 +17,10 @@ function BrandLogo({ brand, logo }: { brand: string; logo?: string }) {
 }
 
 export default function BrandSlider() {
-  const { data, t } = useSite()
+  const { data, t, L } = useSite()
   const { visible, mode } = useStoreSection('brands', 'rail')
+  const meta = data.settings.sectionOverrides?.brands ?? {}
+  const empty = { ar: '', he: '' }
   const logos = data.settings.brandLogos ?? {}
   const brands = data.brands.filter(Boolean)
   if (!visible || brands.length === 0) return null
@@ -26,7 +28,7 @@ export default function BrandSlider() {
   return (
     <section className="rm bg-white py-12 lg:py-14">
       <div className="rm-container">
-        <RamTitle title={t('shopByBrand')} sub={t('brandSub')} />
+        <RamTitle title={L(meta.title ?? empty) || t('shopByBrand')} sub={L(meta.subtitle ?? empty) || t('brandSub')} />
 
         <div className={`mt-8 ${mode === 'grid' ? 'rm-grid-4' : 'rm-scroll-x'}`} role="region" aria-label={t('shopByBrand')}>
           {brands.map((b) => (
@@ -41,7 +43,7 @@ export default function BrandSlider() {
           ))}
         </div>
 
-        <RamOutlineButton href="#/brands" label={t('allBrands')} />
+        <RamOutlineButton href={meta.href || '#/brands'} label={L(meta.viewAllLabel ?? empty) || t('allBrands')} />
       </div>
     </section>
   )

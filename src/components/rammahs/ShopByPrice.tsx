@@ -1,10 +1,9 @@
 import { useSite } from '../../cms/store'
 import { useMediaURL } from '../../cms/media'
 import type { Product } from '../../cms/types'
-import { PRICE_RANGES, priceHref } from '../../catalog'
+import { effectivePriceRanges, PRICE_RANGES, priceHref } from '../../catalog'
 import ProductImage from '../ProductImage'
-import { RamTitle, useStoreSection } from './RamParts'
-
+import { RamTitle, RamViewAll, useStoreSection } from './RamParts'
 
 function PriceTileImage({ image, sample }: { image?: string; sample?: Product }) {
   const url = useMediaURL(image)
@@ -16,25 +15,33 @@ function PriceTileImage({ image, sample }: { image?: string; sample?: Product })
 export default function ShopByPrice() {
   const { data, t, L } = useSite()
   const { visible, mode } = useStoreSection('price', 'rail')
+  const meta = data.settings.sectionOverrides?.price ?? {}
+  const empty = { ar: '', he: '' }
   const products = data.products.filter((p) => !p.hidden)
-  const overrides = data.settings.priceTiles ?? {}
-  const priceRanges = PRICE_RANGES.filter((range) => overrides[range.id]?.visible !== false)
-  if (!visible || priceRanges.length === 0) return null
+  const legacy = data.settings.priceTiles ?? {}
+
+  const configs = Array.isArray(data.settings.priceRanges)
+    ? data.settings.priceRanges
+    : PRICE_RANGES.map((range) => ({ id: range.id, labelKey: range.labelKey, ...(legacy[range.id] ?? {}) }))
+
+  const tests = new Map(effectivePriceRanges(data).map((range) => [range.id, range.test]))
+  const activeRanges = configs.filter((range) => range.visible !== false)
+  if (!visible || activeRanges.length === 0) return null
 
   return (
     <section className="rm bg-white py-12 lg:py-14">
       <div className="rm-container">
-        <RamTitle title={t('shopByPrice')} />
+        <RamTitle title={L(meta.title ?? empty) || t('shopByPrice')} sub={L(meta.subtitle ?? empty)} />
 
         <div className={`mt-8 ${mode === 'grid' ? 'rm-grid-4' : 'rm-scroll-x'}`}>
-          {priceRanges.map((range, i) => {
-            const custom = overrides[range.id] ?? {}
-            const sample = products.find(range.test) ?? products[i % Math.max(products.length, 1)]
-            const title = custom.title ? L(custom.title) : t(range.labelKey)
+          {activeRanges.map((custom, i) => {
+            const test = tests.get(custom.id) ?? (() => true)
+            const sample = products.find(test) ?? products[i % Math.max(products.length, 1)]
+            const title = custom.title ? L(custom.title) : custom.labelKey ? t(custom.labelKey) : custom.id
             return (
               <a
-                key={range.id}
-                href={priceHref(range.id)}
+                key={custom.id}
+                href={priceHref(custom.id)}
                 className={`group relative block aspect-square overflow-hidden border border-black/[0.06] bg-[#f8f5f3] ${
                   mode === 'grid' ? 'w-full' : 'w-[min(40vw,9.5rem)] shrink-0'
                 }`}
@@ -53,6 +60,7 @@ export default function ShopByPrice() {
             )
           })}
         </div>
+        <RamViewAll href={meta.href || '#/collections'} label={L(meta.viewAllLabel ?? empty) || t('viewAll')} />
       </div>
     </section>
   )

@@ -4,7 +4,7 @@ import { categoryHref } from '../../catalog'
 import ProductImage from '../ProductImage'
 import type { Product } from '../../cms/types'
 import { productCategoryIds } from '../../cms/product'
-import { RamCard, RamLayout, RamTitle, useStoreSection } from './RamParts'
+import { RamCard, RamLayout, RamTitle, RamViewAll, useStoreSection } from './RamParts'
 
 const BADGES = ['ORIENTAL', 'WOODY', 'FRESH', 'SPICY']
 
@@ -23,6 +23,8 @@ interface FeaturedProps {
 export default function FeaturedCollections({ onSelect, onAdd }: FeaturedProps) {
   const { data, t, L } = useSite()
   const { visible, mode } = useStoreSection('featured', 'rail')
+  const meta = data.settings.sectionOverrides?.featured ?? {}
+  const empty = { ar: '', he: '' }
   const cats = data.categories
   const featuredProducts = data.products.filter((p) => !p.hidden && p.placements?.includes('featured')).slice(0, 12)
   if (!visible || (cats.length === 0 && featuredProducts.length === 0)) return null
@@ -70,7 +72,7 @@ export default function FeaturedCollections({ onSelect, onAdd }: FeaturedProps) 
   return (
     <section className="rm bg-white py-12 lg:py-14">
       <div className="rm-container">
-        <RamTitle title={t('featured')} sub={t('featuredSub')} />
+        <RamTitle title={L(meta.title ?? empty) || t('featured')} sub={L(meta.subtitle ?? empty) || t('featuredSub')} />
 
         <div className={`mt-8 ${mode === 'grid' ? 'rm-grid-4' : 'rm-scroll-x'}`}>
           {tiles.map((tile) => (
@@ -95,6 +97,8 @@ export default function FeaturedCollections({ onSelect, onAdd }: FeaturedProps) 
             </a>
           ))}
         </div>
+
+        <RamViewAll href={meta.href || '#/collections'} label={L(meta.viewAllLabel ?? empty) || t('viewAll')} />
 
         {featuredProducts.length > 0 && onSelect && onAdd && (
           <div className="mt-10 border-t border-[color:var(--rm-border)] pt-8">
