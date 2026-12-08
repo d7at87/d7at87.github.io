@@ -220,6 +220,7 @@ function normSettings(s: Settings): Settings {
     sectionOrder: Array.isArray(s.sectionOrder)
       ? Array.from(new Set(s.sectionOrder.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim())))
       : undefined,
+    productGallery: s.productGallery === 'tilt' ? 'tilt' : 'default',
     sectionOverrides: (() => {
       const src = isObj(s.sectionOverrides) ? s.sectionOverrides : {}
       const out: NonNullable<Settings['sectionOverrides']> = {}

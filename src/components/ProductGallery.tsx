@@ -3,8 +3,10 @@ import { AnimatePresence, motion, type PanInfo } from 'framer-motion'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Product } from '../cms/types'
 import { useMediaURL } from '../cms/media'
+import { useSite } from '../cms/store'
 import { productImages } from '../cms/product'
 import BottleSVG from './BottleSVG'
+import TiltGallery from './TiltGallery'
 
 function GalleryImage({ refId }: { refId: string }) {
   const url = useMediaURL(refId)
@@ -59,6 +61,7 @@ interface Props {
 
 /** معرض صور المنتج: تنقّل بالأسهم أو السحب أو المصغرات. */
 export default function ProductGallery({ perfume, className }: Props) {
+  const { data } = useSite()
   const refs = productImages(perfume)
   const [index, setIndex] = useState(0)
   const [dir, setDir] = useState(1)
@@ -70,6 +73,17 @@ export default function ProductGallery({ perfume, className }: Props) {
 
   if (refs.length === 0) {
     return <BottleSVG variant={perfume.variant} accent={perfume.colors.accent} liquid={perfume.colors.liquid} className={className} />
+  }
+
+  if (data.settings.productGallery === 'tilt') {
+    return (
+      <TiltGallery
+        key={perfume.id}
+        images={refs}
+        title="صور المنتج"
+        fit="contain"
+      />
+    )
   }
 
   const safe = Math.min(index, refs.length - 1)

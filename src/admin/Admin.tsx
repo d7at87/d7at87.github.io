@@ -38,6 +38,7 @@ import { removeImageBackground, type BgProgress } from '../cms/bgRemove'
 import { downloadBlob, encodeImage, trimTransparent, type FrameAspect } from '../cms/imageTools'
 import { deleteMedia, listMediaObjects, mediaPublicUrl, type MediaObject } from '../cms/remote'
 import BottleSVG from '../components/BottleSVG'
+import TiltGallery from '../components/TiltGallery'
 
 const inp =
   'w-full bg-white px-3 py-2 text-sm text-ink-900 outline-none ring-1 ring-ink-950/15 transition placeholder:text-ink-500/40 focus:ring-gold-500'
@@ -2117,6 +2118,13 @@ function LayoutTab() {
     ])
   }
 
+  const galleryMode = s.productGallery ?? 'default'
+  const galleryPreview = data.products
+    .filter((p) => !p.hidden)
+    .flatMap((p) => productImages(p))
+    .filter((ref, i, all) => all.indexOf(ref) === i)
+    .slice(0, 4)
+
   const setOrder = (next: string[]) => patchSettings({ sectionOrder: next })
   const moveSection = (i: number, dir: -1 | 1) => {
     const target = i + dir
@@ -2181,6 +2189,47 @@ function LayoutTab() {
 
   return (
     <div className="space-y-4">
+      <div className="border border-ink-950/10 bg-white p-5">
+        <p className="mb-1 text-sm font-bold text-ink-950">معرض صور المنتجات</p>
+        <p className="text-xs leading-6 text-ink-500">
+          اختر شكل عرض صور المنتج داخل نافذة المنتج. <b>المعرض الأساسي</b> هو السلايدر الحالي مع المصغرات، و<b>المعرض المائل</b> يعرض الصور كمكدس بطاقات يفتح الصورة بحركة ميل.
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => patchSettings({ productGallery: 'default' })}
+            className={`border p-3 text-start transition ${
+              galleryMode === 'default' ? 'border-gold-600 bg-gold-600/10' : 'border-ink-950/15 hover:border-gold-600/60'
+            }`}
+          >
+            <span className="flex items-center gap-2 text-xs font-bold text-ink-950">
+              <Images size={14} /> المعرض الأساسي
+            </span>
+            <span className="mt-1 block text-[11px] leading-5 text-ink-500">سلايدر الصور الحالي مع المصغرات والأسهم. يبقى الخيار الافتراضي.</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => patchSettings({ productGallery: 'tilt' })}
+            className={`border p-3 text-start transition ${
+              galleryMode === 'tilt' ? 'border-gold-600 bg-gold-600/10' : 'border-ink-950/15 hover:border-gold-600/60'
+            }`}
+          >
+            <span className="flex items-center gap-2 text-xs font-bold text-ink-950">
+              <ImagePlus size={14} /> المعرض المائل
+            </span>
+            <span className="mt-1 block text-[11px] leading-5 text-ink-500">مكدس بطاقات يظهر على شكل مروحة، والضغط على الصورة يفتحها بحركة ميل ثم يعيدها لمكانها.</span>
+          </button>
+        </div>
+        {galleryPreview.length > 0 && (
+          <div className="mt-4 border border-ink-950/10 bg-ivory-50 p-3">
+            <p className="mb-2 text-[11px] font-bold text-ink-600">معاينة المعرض المائل — مرّر المؤشر فوق البطاقات أو اضغط الصورة الأمامية.</p>
+            <div className="flex justify-center">
+              <TiltGallery images={galleryPreview} title="صور المنتج" fit="contain" />
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="border border-ink-950/10 bg-white p-5">
         <p className="mb-1 text-sm font-bold text-ink-950">الأقسام وترتيبها</p>
         <p className="text-xs leading-6 text-ink-500">

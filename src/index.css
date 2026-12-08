@@ -694,3 +694,389 @@ html[dir="rtl"] .rm-count-label {
 .rm-footer-link:hover {
   color: #ffffff;
 }
+
+/* ------------------------------------------------------------------ */
+/* Tilt photo gallery — adapted from transitions.dev "Tilt photo gallery" */
+/* Motion tokens (durations/easings) are kept from the original recipe. */
+/* ------------------------------------------------------------------ */
+:root {
+  --tg-surface: #ffffff;
+  --tg-bg: #faf7f1;
+  --tg-fg: #14110b;
+  --tg-muted: #7c7060;
+  --tg-border: rgba(20, 17, 11, 0.1);
+  --tg-accent: #8a6c2a;
+  --tg-on-accent: #faf7f1;
+
+  --tg-stack-open-dur: 410ms;
+  --tg-stack-open-ease: cubic-bezier(0.31, 2.34, 0.64, 1);
+  --tg-stack-close-dur: 360ms;
+  --tg-stack-close-ease: cubic-bezier(0.34, 1.9, 0.64, 1);
+  --tg-stack-scale-dur: 610ms;
+  --tg-stack-scale-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tg-stack-scale: 1.04;
+  --tg-spread: 1.42;
+  --tg-rotation: 1;
+
+  --tg-open-dur: 620ms;
+  --tg-close-dur: 420ms;
+  --tg-open-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tg-close-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tg-closed-scale: 0.3;
+  --tg-bend: 28;
+  --tg-bend-dur: 300ms;
+  --tg-bend-ease: ease-out;
+
+  --tg-nav-fade: 200ms;
+  --tg-press-scale: 0.99;
+  --tg-press-dur: 150ms;
+  --tg-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --tg-card-shadow: 0 0 0 1px rgba(20, 17, 11, 0.04), 0 8px 32px -4px rgba(20, 17, 11, 0.1), 0 1px 3px rgba(20, 17, 11, 0.05);
+  --tg-material-shadow: 0 4px 42px rgba(20, 17, 11, 0.1), 0 2px 6px rgba(20, 17, 11, 0.06), 0 0 0 1px rgba(20, 17, 11, 0.08);
+  --tg-raised-bg: var(--tg-surface);
+  --tg-raised-shadow: 0 1px 3px rgba(20, 17, 11, 0.05), inset 0 0 0 1px rgba(20, 17, 11, 0.1), inset 0 -1px 0 rgba(20, 17, 11, 0.08);
+  --tg-raised-hover: linear-gradient(rgba(20, 17, 11, 0.03), rgba(20, 17, 11, 0.03));
+}
+
+.tg-gallery {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 272px;
+  display: grid;
+  gap: 10px;
+  color: var(--tg-fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tg-gallery button {
+  font: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tg-gallery p {
+  margin: 0;
+}
+
+.tg-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.tg-title {
+  font-family: var(--font-royal);
+  font-size: 1.05rem;
+  line-height: 1.4;
+  font-weight: 700;
+  color: var(--tg-fg);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tg-meta {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--tg-muted);
+  white-space: nowrap;
+}
+
+.tg-viewport {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.tg-stack {
+  position: relative;
+  width: 184px;
+  height: 196px;
+  flex-shrink: 0;
+  margin-inline: auto;
+}
+
+.tg-card {
+  --tg-press-scale: 0.97;
+  appearance: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z, 0);
+  width: 128px;
+  height: 160px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--tg-surface);
+  box-shadow: var(--tg-material-shadow);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  translate: var(--cx) var(--cy);
+  rotate: var(--rot);
+  scale: 1;
+  opacity: 1;
+  transition:
+    translate var(--tg-stack-close-dur) var(--tg-stack-close-ease),
+    rotate var(--tg-stack-close-dur) var(--tg-stack-close-ease),
+    scale var(--tg-stack-scale-dur) var(--tg-stack-scale-ease),
+    opacity var(--tg-nav-fade) var(--tg-smooth-out),
+    transform var(--tg-press-dur) var(--tg-smooth-out);
+}
+.tg-card.is-no-transition {
+  transition: none !important;
+}
+.tg-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.tg-img.is-contain {
+  object-fit: contain;
+  padding: 10px;
+}
+.tg-skeleton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(110deg, #f3eee3 8%, #faf7f1 18%, #f3eee3 33%);
+  background-size: 200% 100%;
+  animation: tg-shimmer 1.4s linear infinite;
+}
+@keyframes tg-shimmer {
+  to {
+    background-position-x: -200%;
+  }
+}
+.tg-card-ring {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--tg-border);
+  pointer-events: none;
+}
+.tg-card.is-out {
+  opacity: 0;
+  pointer-events: none;
+}
+.tg-card.is-lifted {
+  opacity: 0;
+  transition: none;
+}
+
+/* The fan is a class (set from JS), not :hover, so it stays put while the photo is open. */
+.tg-stack.is-fanned .tg-card {
+  translate: calc(var(--cx) + var(--dx)) calc(var(--cy) + var(--dy) * var(--tg-spread));
+  rotate: calc(var(--rot) + var(--drot) * var(--tg-rotation));
+  transition:
+    translate var(--tg-stack-open-dur) var(--tg-stack-open-ease),
+    rotate var(--tg-stack-open-dur) var(--tg-stack-open-ease),
+    scale var(--tg-stack-scale-dur) var(--tg-stack-scale-ease),
+    opacity var(--tg-nav-fade) var(--tg-smooth-out),
+    transform var(--tg-press-dur) var(--tg-smooth-out);
+}
+@media (hover: hover) {
+  .tg-stack:not(.is-held) .tg-card.is-front:hover {
+    scale: var(--tg-stack-scale);
+  }
+}
+.tg-card:not(.is-front) {
+  cursor: default;
+}
+.tg-card.is-front:is(:active, .is-pressed) {
+  transform: scale(var(--tg-press-scale));
+}
+.tg-card:focus-visible {
+  outline: none;
+}
+.tg-card:focus-visible .tg-card-ring {
+  box-shadow: inset 0 0 0 2px var(--tg-accent), inset 0 0 0 4px var(--tg-surface);
+}
+
+.tg-nav {
+  --tg-press-scale: 0.95;
+  position: relative;
+  z-index: 40;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--tg-muted);
+  background: var(--tg-raised-bg);
+  box-shadow: var(--tg-raised-shadow);
+  transition:
+    transform var(--tg-press-dur) var(--tg-smooth-out),
+    opacity var(--tg-nav-fade) var(--tg-smooth-out),
+    background-color var(--tg-nav-fade) var(--tg-smooth-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tg-nav:hover {
+    background-image: var(--tg-raised-hover);
+  }
+}
+.tg-nav:is(:active, .is-pressed) {
+  transform: scale(var(--tg-press-scale));
+}
+.tg-nav:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--tg-surface), 0 0 0 4px var(--tg-accent);
+}
+
+/* Lightbox */
+.tg-lb {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: transparent;
+  pointer-events: none;
+}
+.tg-lb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 17, 11, 0.55);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  transition: opacity var(--tg-nav-fade) linear;
+}
+.tg-lb.is-open {
+  pointer-events: auto;
+}
+.tg-lb.is-open::before {
+  opacity: 1;
+}
+.tg-lb-stage {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+}
+.tg-lb :focus-visible {
+  outline: none;
+}
+
+/* Image open tilt */
+.tg-tilt-card {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  position: relative;
+  display: block;
+  width: 192px;
+  height: 240px;
+  border-radius: 24px;
+  overflow: visible;
+  cursor: pointer;
+  background: var(--tg-surface);
+  box-shadow:
+    0 0 0 1px rgba(20, 17, 11, 0.06),
+    0 2px 6px rgba(20, 17, 11, 0.05),
+    0 4px 42px rgba(20, 17, 11, 0.12);
+  -webkit-tap-highlight-color: transparent;
+  transform-origin: center;
+  /* the thumbnail's position is a translate, so the flight starts exactly on the card */
+  translate: var(--from-x, 0px) var(--from-y, 0px);
+  scale: var(--tg-closed-scale);
+  rotate: var(--from-rot, 0deg);
+  transform: rotateX(0deg) rotateY(0deg) translateZ(0);
+  will-change: scale, transform;
+  transition:
+    rotate var(--tg-close-dur) var(--tg-close-ease),
+    scale var(--tg-close-dur) var(--tg-close-ease),
+    translate var(--tg-close-dur) var(--tg-close-ease),
+    border-radius var(--tg-close-dur) var(--tg-close-ease);
+}
+.tg-tilt-card.is-prep {
+  transition: none;
+  animation: none;
+}
+.tg-tilt-card.is-open {
+  border-radius: 16px;
+  scale: 1;
+  rotate: 0deg;
+  translate: 0px 0px;
+  transition:
+    rotate var(--tg-open-dur) var(--tg-open-ease),
+    scale var(--tg-open-dur) var(--tg-open-ease),
+    translate var(--tg-open-dur) var(--tg-open-ease),
+    border-radius var(--tg-open-dur) var(--tg-open-ease);
+}
+.tg-tilt-card:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--tg-surface),
+    0 0 0 4px var(--tg-accent),
+    0 4px 42px rgba(20, 17, 11, 0.12);
+}
+.tg-tilt-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  pointer-events: none;
+  border-radius: inherit;
+  box-sizing: border-box;
+}
+.tg-tilt-img.is-contain {
+  object-fit: contain;
+  padding: 14px;
+}
+.tg-tilt-canvas {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+}
+.tg-tilt-card.is-bending {
+  background: transparent;
+}
+.tg-tilt-card.is-bending .tg-tilt-img {
+  visibility: hidden;
+}
+.tg-tilt-card.is-bending .tg-tilt-canvas {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-card,
+  .tg-stack.is-fanned .tg-card {
+    transition: opacity var(--tg-nav-fade) linear;
+  }
+  .tg-stack:not(.is-held) .tg-card.is-front:hover {
+    scale: 1;
+  }
+  .tg-card.is-front:is(:active, .is-pressed),
+  .tg-nav:is(:active, .is-pressed) {
+    transform: none;
+  }
+  .tg-tilt-card,
+  .tg-tilt-card.is-open {
+    animation: none;
+    transition: none;
+  }
+  .tg-skeleton {
+    animation: none;
+  }
+  .tg-lb {
+    transition: none;
+  }
+  .tg-lb::before {
+    transition: none;
+  }
+}

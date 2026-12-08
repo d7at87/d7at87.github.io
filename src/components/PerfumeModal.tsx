@@ -92,7 +92,7 @@ export default function PerfumeModal({ perfume, onClose, onAdd }: Props) {
 
             <div className="grid md:grid-cols-2">
               <div className="relative flex w-full items-center justify-center bg-gradient-to-b from-ivory-100 to-ivory-50 p-6 sm:p-10">
-                <div className="flex w-full max-w-[15rem] items-center justify-center">
+                <div className="flex w-full max-w-[17rem] items-center justify-center">
                   <ProductGallery perfume={perfume} className="h-[34vh] md:h-[24rem]" />
                 </div>
               </div>

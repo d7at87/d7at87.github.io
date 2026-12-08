@@ -218,6 +218,8 @@ export interface Settings {
   sectionOverrides?: Record<string, SectionOverride>
   /**ترتيب أقسام المتجر بعد الريلز */
   sectionOrder?: string[]
+  /** شكل معرض صور المنتج: default = السلايدر الحالي، tilt = مكدس الصور المائل */
+  productGallery?: 'default' | 'tilt'
   /**تخصيص تطبيق الهاتف القابل للتثبيت */
   pwa?: PwaSettings
   promo?: { code: string; pct: number }
