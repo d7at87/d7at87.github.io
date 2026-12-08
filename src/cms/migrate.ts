@@ -62,6 +62,16 @@ export async function migrateMediaToRemote(data: SiteData): Promise<MigrateResul
   next.settings.heroBg.image = (await fix(next.settings.heroBg.image)) ?? ''
   next.settings.heroBg.video = (await fix(next.settings.heroBg.video)) ?? ''
 
+  for (const tile of Object.values(next.settings.priceTiles ?? {})) {
+    if (tile.image) tile.image = await fix(tile.image)
+  }
+
+  if (next.settings.pwa?.icon) {
+    const fixedIcon = await fix(next.settings.pwa.icon)
+    if (fixedIcon) next.settings.pwa.icon = fixedIcon
+    else delete next.settings.pwa.icon
+  }
+
   if (next.settings.brandLogos) {
     for (const [brand, logo] of Object.entries(next.settings.brandLogos)) {
       const fixed = await fix(logo)

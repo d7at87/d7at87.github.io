@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react'
-import type { Product } from '../cms/types'
+import type { Product, ProductSize } from '../cms/types'
 import { useSite } from '../cms/store'
+import { findSize } from '../cms/product'
 import ProductImage from './ProductImage'
 
 interface Props {
@@ -27,10 +28,18 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
   const [promoErr, setPromoErr] = useState(false)
 
   const lines = Object.entries(cart)
-    .map(([id, qty]) => ({ p: data.products.find((x) => x.id === id && !x.hidden), qty }))
-    .filter((l): l is { p: Product; qty: number } => Boolean(l.p))
+    .map(([key, qty]) => {
+      const sep = key.indexOf('::')
+      const id = sep === -1 ? key : key.slice(0, sep)
+      const sizeId = sep === -1 ? undefined : key.slice(sep + 2) || undefined
+      const p = data.products.find((x) => x.id === id && !x.hidden)
+      const size: ProductSize | undefined = p ? findSize(p, sizeId) : undefined
+      return { key, p, qty, size }
+    })
+    .filter((l): l is { key: string; p: Product; qty: number; size: ProductSize | undefined } => Boolean(l.p))
 
-  const subtotal = lines.reduce((s, l) => s + l.p.priceNum * l.qty, 0)
+  const linePrice = (l: { p: Product; size: ProductSize | undefined }) => l.size?.priceNum ?? l.p.priceNum
+  const subtotal = lines.reduce((s, l) => s + linePrice(l) * l.qty, 0)
   const promo = data.settings.promo
   const applied = !!promo && promo.code.trim() !== '' && code.trim().toLowerCase() === promo.code.trim().toLowerCase() && !promoErr
   const discount = applied ? Math.round((subtotal * promo.pct) / 100) : 0
@@ -40,7 +49,9 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
 
   const waText = encodeURIComponent(
     `${t('checkout')}:\n` +
-      lines.map((l) => `• ${L(l.p.name)} ×${l.qty} — ${formatPrice(l.p.priceNum)}`).join('\n') +
+      lines
+        .map((l) => `• ${L(l.p.name)}${l.size ? ` (${l.size.label})` : ''} ×${l.qty} — ${formatPrice(linePrice(l))}`)
+        .join('\n') +
       (applied ? `\n${t('off')} (${promo.code}): -${formatPrice(discount)}` : '') +
       `\n${t('total')}: ${formatPrice(total)}`,
   )
@@ -98,9 +109,11 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
                 </div>
               ) : (
                 <ul className="space-y-4">
-                  {lines.map(({ p, qty }) => (
+                  {lines.map((l) => {
+                    const { key, p, qty, size } = l
+                    return (
                     <motion.li
-                      key={p.id}
+                      key={key}
                       layout
                       initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -115,9 +128,10 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
                           <div>
                             <p className="font-royal text-lg font-bold leading-snug text-ink-950">{L(p.name)}</p>
                             <p className="eyebrow mt-0.5 text-ink-500">{p.brand}</p>
+                            {size && <p className="mt-1 text-[11px] font-bold text-gold-700">{size.label}</p>}
                           </div>
                           <button
-                            onClick={() => onQty(p.id, 0)}
+                            onClick={() => onQty(key, 0)}
                             aria-label="remove"
                             className="text-ink-500/60 transition hover:text-red-700"
                           >
@@ -127,7 +141,7 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
                         <div className="mt-auto flex items-center justify-between pt-2">
                           <div className="flex items-center gap-2 bg-ivory-100 p-1 ring-1 ring-ink-950/10">
                             <button
-                              onClick={() => onQty(p.id, qty - 1)}
+                              onClick={() => onQty(key, qty - 1)}
                               aria-label="minus"
                               className="grid size-6 place-items-center text-ink-700 transition hover:bg-ink-950/5"
                             >
@@ -135,18 +149,19 @@ export default function CartDrawer({ open, cart, onClose, onQty }: Props) {
                             </button>
                             <span className="min-w-5 text-center text-sm font-bold text-ink-950">{num(qty)}</span>
                             <button
-                              onClick={() => onQty(p.id, qty + 1)}
+                              onClick={() => onQty(key, qty + 1)}
                               aria-label="plus"
                               className="grid size-6 place-items-center text-ink-700 transition hover:bg-ink-950/5"
                             >
                               <Plus size={12} />
                             </button>
                           </div>
-                          <p className="text-sm font-extrabold text-ink-950">{formatPrice(p.priceNum * qty)}</p>
+                          <p className="text-sm font-extrabold text-ink-950">{formatPrice(linePrice(l) * qty)}</p>
                         </div>
                       </div>
                     </motion.li>
-                  ))}
+                    )
+                  })}
                 </ul>
               )}
             </div>

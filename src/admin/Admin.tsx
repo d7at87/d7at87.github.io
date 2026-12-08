@@ -28,9 +28,10 @@ import {
   Eraser,
   X,
 } from 'lucide-react'
-import type { Category, Content, LText, Product } from '../cms/types'
+import type { Category, Content, LText, Product, PwaSettings } from '../cms/types'
 import { useSite } from '../cms/store'
 import { PLACEMENTS, productCategoryIds, productImages } from '../cms/product'
+import { PRICE_RANGES } from '../catalog'
 import { compressImage, listLocalMedia, saveMediaSmart, useMediaURL } from '../cms/media'
 import { removeImageBackground, type BgProgress } from '../cms/bgRemove'
 import { downloadBlob, encodeImage, trimTransparent, type FrameAspect } from '../cms/imageTools'
@@ -355,6 +356,8 @@ function MediaCloudTab() {
     data.products.some((p) => p.image?.includes(name) || p.images?.some((x) => x.includes(name))) ||
     data.categories.some((c) => c.image?.includes(name)) ||
     Object.values(data.settings.brandLogos ?? {}).some((logo) => logo.includes(name)) ||
+    Boolean(data.settings.pwa?.icon?.includes(name)) ||
+    Object.values(data.settings.priceTiles ?? {}).some((tile) => tile.image?.includes(name)) ||
     data.videos.some((v) => v.src.includes(name) || (v.poster?.includes(name) ?? false)) ||
     data.settings.heroBg.image.includes(name) ||
     data.settings.heroBg.video.includes(name)
@@ -591,6 +594,11 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
   const allImages = productImages(p)
   const extraCats = p.categoryIds ?? []
   const placements = p.placements ?? []
+  const customSections = data.settings.customSections ?? []
+  const availablePlacements = [
+    ...PLACEMENTS.map((pl) => ({ key: pl.key as string, label: pl.ar })),
+    ...customSections.map((sec) => ({ key: sec.key, label: sec.title.ar || sec.title.he || sec.key })),
+  ]
   const isPerfume = p.kind !== 'other'
   const valid = p.name.ar.trim() && p.priceNum > 0 && p.categoryId
 
@@ -858,15 +866,15 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
               اختر الأقسام في واجهة المتجر التي يظهر فيها المنتج (العروض، وصل حديثاً، الأكثر مبيعاً، مجموعات مختارة، مجموعات الهدايا، العطور العربية، النيش، التسترات، الجمعة السوداء...). إذا لم تختر شيئاً تُستخدم القواعد التلقائية. إذا اخترت أقساماً لأي منتج يتحكم اختيارك في الظهور.
             </p>
             <div className="flex flex-wrap gap-2">
-              {PLACEMENTS.map((pl) => (
+              {availablePlacements.map((pl) => (
                 <label key={pl.key} className={`flex items-center gap-1.5 border px-2.5 py-1.5 text-xs transition ${placements.includes(pl.key) ? 'border-gold-500 bg-gold-500/10 font-bold text-ink-950' : 'border-ink-950/15 text-ink-600 hover:border-gold-500'}`}>
                   <input type="checkbox" checked={placements.includes(pl.key)} onChange={() => togglePlacement(pl.key)} className="size-3.5 accent-[#8a6c2a]" />
-                  {pl.ar}
+                  {pl.label}
                 </label>
               ))}
             </div>
             <div className="mt-2 flex gap-3">
-              <button type="button" onClick={() => set('placements', PLACEMENTS.map((pl) => pl.key))} className="text-[10px] font-bold text-gold-700 hover:underline">تحديد الكل</button>
+              <button type="button" onClick={() => set('placements', availablePlacements.map((pl) => pl.key))} className="text-[10px] font-bold text-gold-700 hover:underline">تحديد الكل</button>
               <button type="button" onClick={() => set('placements', undefined)} className="text-[10px] font-bold text-ink-500 hover:underline">مسح (قواعد تلقائية)</button>
             </div>
           </div>
@@ -885,6 +893,168 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
                 placeholder="اختياري"
               />
             </SRow>
+          </div>
+
+          {/* أحجام المنتج (75 مل، 100 مل، طقم هدية...) */}
+          <div className="md:col-span-2 border border-ink-950/10 bg-white p-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-bold text-ink-700">أحجام المنتج (اختياري)</p>
+                <p className="mt-0.5 text-[10px] leading-4 text-ink-500">أضف 75 مل، 100 مل، طقم هدية... ويمكنك تخصيص سعر الحجم، سعره قبل الخصم، أو إيقاف حجم معيّن. إن لم تضف أحجاماً يبقى سعر المنتج العام هو السعر.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {[50, 75, 100].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() =>
+                      setP((prev) => ({
+                        ...prev,
+                        sizes: [
+                          ...(prev.sizes ?? []),
+                          { id: `s-${Date.now()}-${n}`, label: `${n} مل`, priceNum: undefined },
+                        ],
+                      }))
+                    }
+                    className="border border-ink-950/20 px-2.5 py-1 text-[10px] font-bold text-ink-700 hover:bg-ink-950 hover:text-ivory-50"
+                  >
+                    + {n} مل
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setP((prev) => ({
+                      ...prev,
+                      sizes: [
+                        ...(prev.sizes ?? []),
+                        { id: `s-${Date.now()}`, label: '', priceNum: undefined },
+                      ],
+                    }))
+                  }
+                  className="flex items-center gap-1 bg-ink-950 px-3 py-1.5 text-[10px] font-bold text-ivory-50 hover:bg-gold-600"
+                >
+                  <Plus size={11} /> حجم
+                </button>
+              </div>
+            </div>
+
+            {(p.sizes ?? []).length === 0 ? (
+              <p className="rounded bg-ivory-100 p-3 text-[11px] text-ink-500">لا توجد أحجام — يُعرض المنتج بسعر واحد.</p>
+            ) : (
+              <div className="space-y-2">
+                <div className="grid gap-2 text-[10px] font-bold text-ink-500 sm:grid-cols-[1.4fr_1fr_1fr_100px_90px]">
+                  <span>اسم الحجم</span>
+                  <span>سعر الحجم</span>
+                  <span>السعر قبل الخصم</span>
+                  <span>نفدت</span>
+                  <span>إجراءات</span>
+                </div>
+                {(p.sizes ?? []).map((size, i) => (
+                  <div key={size.id} className="grid items-center gap-2 border-t border-ink-950/10 pt-2 sm:grid-cols-[1.4fr_1fr_1fr_100px_90px]">
+                    <input
+                      value={size.label}
+                      onChange={(e) =>
+                        setP((prev) => ({
+                          ...prev,
+                          sizes: (prev.sizes ?? []).map((x, j) => (j === i ? { ...x, label: e.target.value } : x)),
+                        }))
+                      }
+                      placeholder="75 مل"
+                      className={inp}
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={size.priceNum ?? ''}
+                      onChange={(e) =>
+                        setP((prev) => ({
+                          ...prev,
+                          sizes: (prev.sizes ?? []).map((x, j) =>
+                            j === i ? { ...x, priceNum: e.target.value === '' ? undefined : Number(e.target.value) } : x,
+                          ),
+                        }))
+                      }
+                      placeholder={`العام ${p.priceNum}`}
+                      className={inp}
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={size.oldPriceNum ?? ''}
+                      onChange={(e) =>
+                        setP((prev) => ({
+                          ...prev,
+                          sizes: (prev.sizes ?? []).map((x, j) =>
+                            j === i ? { ...x, oldPriceNum: e.target.value === '' ? undefined : Number(e.target.value) } : x,
+                          ),
+                        }))
+                      }
+                      placeholder="اختياري"
+                      className={inp}
+                    />
+                    <label className="flex items-center gap-1 text-[10px] text-ink-600">
+                      <input
+                        type="checkbox"
+                        checked={!!size.soldOut}
+                        onChange={(e) =>
+                          setP((prev) => ({
+                            ...prev,
+                            sizes: (prev.sizes ?? []).map((x, j) => (j === i ? { ...x, soldOut: e.target.checked } : x)),
+                          }))
+                        }
+                        className="size-3.5 accent-[#8a6c2a]"
+                      />
+                      نفدت
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={i === 0}
+                        onClick={() =>
+                          setP((prev) => {
+                            const list = [...(prev.sizes ?? [])]
+                            const [x] = list.splice(i, 1)
+                            if (x) list.splice(i - 1, 0, x)
+                            return { ...prev, sizes: list }
+                          })
+                        }
+                        className="grid size-7 place-items-center text-ink-600 disabled:opacity-30"
+                        aria-label="up"
+                      >
+                        <ArrowUp size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={i === (p.sizes ?? []).length - 1}
+                        onClick={() =>
+                          setP((prev) => {
+                            const list = [...(prev.sizes ?? [])]
+                            const [x] = list.splice(i, 1)
+                            if (x) list.splice(i + 1, 0, x)
+                            return { ...prev, sizes: list }
+                          })
+                        }
+                        className="grid size-7 place-items-center text-ink-600 disabled:opacity-30"
+                        aria-label="down"
+                      >
+                        <ArrowDown size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setP((prev) => ({ ...prev, sizes: (prev.sizes ?? []).filter((_, j) => j !== i) }))
+                        }
+                        className="grid size-7 place-items-center text-red-700"
+                        aria-label="remove"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {isPerfume ? (
@@ -977,6 +1147,20 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
                 images: p.images?.length ? p.images : undefined,
                 categoryIds: p.categoryIds?.length ? p.categoryIds : undefined,
                 placements: p.placements?.length ? p.placements : undefined,
+                sizes:
+                  (p.sizes ?? []).filter((s) => s.label.trim()).length > 0
+                    ? (p.sizes ?? [])
+                        .filter((s) => s.label.trim())
+                        .map((s) => ({
+                          ...s,
+                          label: s.label.trim(),
+                          priceNum: typeof s.priceNum === 'number' && Number.isFinite(s.priceNum) ? Math.max(0, s.priceNum) : undefined,
+                          oldPriceNum:
+                            typeof s.oldPriceNum === 'number' && Number.isFinite(s.oldPriceNum) && s.oldPriceNum > 0
+                              ? s.oldPriceNum
+                              : undefined,
+                        }))
+                    : undefined,
               }
               saveProduct(cleaned)
               onClose()
@@ -1390,11 +1574,28 @@ const CATEGORY_IMAGE_HINT = 'تظهر صورة التصنيف في بلاط «م
 const BRAND_LOGO_HINT = 'يظهر شعار الماركة في شريط «تسوّق حسب الماركة» بدل الحرف.'
 
 function CatsTab() {
-  const { data, saveCategory, deleteCategory } = useSite()
+  const { data, saveCategory, deleteCategory, patchSettings } = useSite()
   const [showAdd, setShowAdd] = useState(false)
-  const [draft, setDraft] = useState({ name: { ar: '', he: '' }, desc: { ar: '', he: '' }, color: '#d4a24c', image: undefined as string | undefined })
+  const [draft, setDraft] = useState({
+    name: { ar: '', he: '' },
+    desc: { ar: '', he: '' },
+    color: '#d4a24c',
+    image: undefined as string | undefined,
+    featuredBadge: '',
+    featuredTitle: { ar: '', he: '' },
+  })
 
   const usedCount = (id: string) => data.products.filter((p) => p.categoryId === id || p.categoryIds?.includes(id)).length
+  const explicitlySelected = Array.isArray(data.settings.featuredCategoryIds)
+  const selectedFeatured = data.settings.featuredCategoryIds ?? []
+  const defaultFeatured = data.categories.slice(0, 4).map((c) => c.id)
+  const isFeaturedChecked = (id: string) =>
+    explicitlySelected ? selectedFeatured.includes(id) : defaultFeatured.includes(id)
+  const toggleFeatured = (id: string) => {
+    const base = explicitlySelected ? selectedFeatured : defaultFeatured
+    const checked = base.includes(id)
+    patchSettings({ featuredCategoryIds: checked ? base.filter((x) => x !== id) : [...base, id] })
+  }
 
   return (
     <div className="space-y-4">
@@ -1412,11 +1613,15 @@ function CatsTab() {
             <input type="color" value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} className="h-9 w-16 cursor-pointer" />
           </SRow>
           <ImageField label="صورة التصنيف" hint={CATEGORY_IMAGE_HINT} image={draft.image} onChange={(image) => setDraft({ ...draft, image })} />
+          <SRow label="شارة «مجموعات مختارة» (اختياري)">
+            <input value={draft.featuredBadge} onChange={(e) => setDraft({ ...draft, featuredBadge: e.target.value })} className={inp} placeholder="ORIENTAL" dir="ltr" />
+          </SRow>
+          <LPair label="عنوان «مجموعات مختارة» (اختياري)" value={draft.featuredTitle} onChange={(v) => setDraft({ ...draft, featuredTitle: v })} />
           <button
             disabled={!draft.name.ar.trim()}
             onClick={() => {
               saveCategory({ id: `c-${Date.now()}`, ...draft })
-              setDraft({ name: { ar: '', he: '' }, desc: { ar: '', he: '' }, color: '#d4a24c', image: undefined })
+              setDraft({ name: { ar: '', he: '' }, desc: { ar: '', he: '' }, color: '#d4a24c', image: undefined, featuredBadge: '', featuredTitle: { ar: '', he: '' } })
               setShowAdd(false)
             }}
             className="bg-ink-950 px-6 py-2.5 text-xs font-bold text-ivory-50 transition hover:bg-gold-600 disabled:opacity-40"
@@ -1425,6 +1630,32 @@ function CatsTab() {
           </button>
         </div>
       )}
+
+      <div className="border border-ink-950/10 bg-white p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-bold text-ink-950">مجموعات مختارة</p>
+            <p className="mt-1 text-[11px] leading-5 text-ink-500">
+              التصنيفات التي تظهر في الواجهة الرئيسية. الاسم من التصنيف، والصورة من «صورة التصنيف»، ويمكن تغيير العنوان والشارة. إذا لم يُختر شيء تظهر أول ٤ مع الأكثر مبيعاً تلقائياً.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => patchSettings({ featuredCategoryIds: data.categories.map((c) => c.id) })} className="text-[10px] font-bold text-gold-700 hover:underline">تحديد الكل</button>
+            <button type="button" onClick={() => patchSettings({ featuredCategoryIds: [] })} className="text-[10px] font-bold text-ink-500 hover:underline">إخفاء الكل</button>
+            <button type="button" onClick={() => patchSettings({ featuredCategoryIds: undefined })} className="text-[10px] font-bold text-ink-500 hover:underline">تلقائي</button>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {data.categories.map((c) => (
+            <label key={`feat-${c.id}`} className={`flex items-center gap-1.5 border px-2.5 py-1.5 text-xs ${isFeaturedChecked(c.id) ? 'border-gold-500 bg-gold-500/10 font-bold' : 'border-ink-950/15 text-ink-600'}`}>
+              <input type="checkbox" checked={isFeaturedChecked(c.id)} onChange={() => toggleFeatured(c.id)} className="size-3.5 accent-[#8a6c2a]" />
+              {c.name.ar || c.name.he || c.id}
+            </label>
+          ))}
+          {data.categories.length === 0 && <p className="text-xs text-ink-500">لا توجد تصنيفات.</p>}
+        </div>
+      </div>
+
       {data.categories.map((c) => (
         <div key={c.id} className="space-y-3 border border-ink-950/10 bg-white p-5">
           <div className="flex items-center justify-between">
@@ -1450,6 +1681,10 @@ function CatsTab() {
             <input type="color" value={c.color} onChange={(e) => saveCategory({ ...c, color: e.target.value })} className="h-9 w-16 cursor-pointer" />
           </SRow>
           <ImageField label="صورة التصنيف" hint={CATEGORY_IMAGE_HINT} image={c.image} onChange={(image) => saveCategory({ ...c, image })} />
+          <SRow label="شارة «مجموعات مختارة» (اختياري)">
+            <input value={c.featuredBadge ?? ''} onChange={(e) => saveCategory({ ...c, featuredBadge: e.target.value })} className={inp} placeholder="ORIENTAL" dir="ltr" />
+          </SRow>
+          <LPair label="عنوان «مجموعات مختارة» (اختياري)" value={c.featuredTitle ?? { ar: '', he: '' }} onChange={(v) => saveCategory({ ...c, featuredTitle: v })} />
         </div>
       ))}
     </div>
@@ -1751,6 +1986,34 @@ function LayoutTab() {
   const s = data.settings
   const layouts = s.layouts ?? {}
   const visibility = s.visibility ?? {}
+  const customSections = s.customSections ?? []
+
+  const setCustomSections = (next: typeof customSections) => patchSettings({ customSections: next })
+  const patchSection = (i: number, patch: Partial<(typeof customSections)[number]>) =>
+    setCustomSections(customSections.map((sec, j) => (j === i ? { ...sec, ...patch } : sec)))
+  const moveSection = (i: number, dir: -1 | 1) => {
+    const target = i + dir
+    if (target < 0 || target >= customSections.length) return
+    const next = [...customSections]
+    const [item] = next.splice(i, 1)
+    if (item) next.splice(target, 0, item)
+    setCustomSections(next)
+  }
+  const addSection = () => {
+    const id = `sec-${Date.now()}`
+    setCustomSections([
+      ...customSections,
+      {
+        id,
+        key: id,
+        title: { ar: '', he: '' },
+        subtitle: { ar: '', he: '' },
+        href: '',
+        mode: 'grid',
+        visible: true,
+      },
+    ])
+  }
 
   return (
     <div className="space-y-4">
@@ -1785,6 +2048,93 @@ function LayoutTab() {
           </div>
         ))}
       </div>
+
+
+      <div className="border border-ink-950/10 bg-white p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="mb-1 text-sm font-bold text-ink-950">الأقسام المخصصة</p>
+            <p className="text-xs leading-5 text-ink-500">
+              أضف أي قسم منتجات، عدّل الاسم والشرح والرابط والعرض، وحرّكه للأعلى أو للأسفل. ثم اختر القسم داخل كل منتج من «يظهر في الأقسام».
+            </p>
+          </div>
+          <button type="button" onClick={addSection} className="flex items-center gap-1.5 bg-ink-950 px-4 py-2 text-xs font-bold text-ivory-50 hover:bg-gold-600">
+            <Plus size={13} /> إضافة قسم
+          </button>
+        </div>
+
+        {customSections.length === 0 ? (
+          <p className="rounded bg-ivory-100 p-4 text-center text-xs text-ink-500">لا توجد أقسام مخصصة.</p>
+        ) : (
+          <div className="space-y-4">
+            {customSections.map((sec, i) => (
+              <div key={sec.id} className="space-y-3 border border-ink-950/10 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-ink-500">{sec.key}</span>
+                  <div className="flex items-center gap-1">
+                    <button type="button" disabled={i === 0} onClick={() => moveSection(i, -1)} aria-label="up" className="grid size-8 place-items-center text-ink-700 ring-1 ring-ink-950/10 disabled:opacity-30">
+                      <ArrowUp size={14} />
+                    </button>
+                    <button type="button" disabled={i === customSections.length - 1} onClick={() => moveSection(i, 1)} aria-label="down" className="grid size-8 place-items-center text-ink-700 ring-1 ring-ink-950/10 disabled:opacity-30">
+                      <ArrowDown size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`حذف قسم «${sec.title.ar || sec.title.he || sec.key}»؟`)) setCustomSections(customSections.filter((_, j) => j !== i))
+                      }}
+                      aria-label="remove"
+                      className="grid size-8 place-items-center text-red-700 ring-1 ring-red-700/20 hover:bg-red-700 hover:text-white"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <LPair label="اسم القسم" value={sec.title} onChange={(v) => patchSection(i, { title: v })} />
+                  <LPair label="شرح القسم (اختياري)" value={sec.subtitle ?? { ar: '', he: '' }} onChange={(v) => patchSection(i, { subtitle: v })} />
+                  <SRow label="رابط «عرض الكل»">
+                    <input value={sec.href ?? ''} onChange={(e) => patchSection(i, { href: e.target.value })} className={inp} dir="ltr" placeholder="#/collections" />
+                  </SRow>
+                  <SRow label="طريقة العرض">
+                    <select value={sec.mode ?? layouts[sec.key] ?? 'grid'} onChange={(e) => patchSection(i, { mode: e.target.value as 'rail' | 'grid' })} className={inp}>
+                      <option value="rail">عرض جانبي (تمرير)</option>
+                      <option value="grid">شبكة ٤ أعمدة</option>
+                    </select>
+                  </SRow>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-bold text-ink-700">
+                  <input type="checkbox" checked={sec.visible !== false && visibility[sec.key] !== false} onChange={(e) => patchSection(i, { visible: e.target.checked })} className="size-4 accent-[#8b6914]" />
+                  إظهار القسم
+                </label>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="border border-ink-950/10 bg-white p-5">
+        <p className="mb-1 text-sm font-bold text-ink-950">تسوق حسب السعر</p>
+        <p className="mb-4 text-xs leading-5 text-ink-500">اختر البلاطات التي تظهر، غيّر العنوان، وارفع صورة أو اختر من مكتبة الصور أو أزل الصورة التلقائية. البلاطات بلا صورة تختار منتجاً مناسباً تلقائياً.</p>
+        <div className="space-y-4">
+          {PRICE_RANGES.map((range) => {
+            const current = s.priceTiles?.[range.id] ?? {}
+            const patchTile = (patch: Partial<{ title?: { ar: string; he: string }; image?: string; visible?: boolean }>) =>
+              patchSettings({ priceTiles: { ...(s.priceTiles ?? {}), [range.id]: { ...current, ...patch } } })
+            return (
+              <div key={range.id} className="space-y-3 border-t border-ink-950/10 pt-3 first:border-0 first:pt-0">
+                <label className="flex items-center gap-2 text-xs font-bold text-ink-800">
+                  <input type="checkbox" checked={current.visible !== false} onChange={(e) => patchTile({ visible: e.target.checked })} className="size-4 accent-[#8b6914]" />
+                  {current.title?.ar || current.title?.he || range.labelKey}
+                </label>
+                <LPair label="عنوان البلاط" value={current.title ?? { ar: '', he: '' }} onChange={(v) => patchTile({ title: v })} />
+                <ImageField label={`صورة ${range.id}`} hint="اختياري — تظهر هذه الصورة بدل الصورة التلقائية للمنتج." image={current.image} onChange={(image) => patchTile({ image })} />
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
     </div>
   )
 }
@@ -3190,7 +3540,7 @@ function StringsTab() {
 /* ---------------- Settings ---------------- */
 
 function SettingsTab() {
-  const { data, patchSettings, resetAll, replaceAll, remote, user, lastPublished } = useSite()
+  const { data, patchSettings, resetAll, replaceAll, remote, user, lastPublished, L } = useSite()
   const s = data.settings
   const fileRef = useRef<HTMLInputElement>(null)
   const imgRef = useRef<HTMLInputElement>(null)
@@ -3231,6 +3581,70 @@ function SettingsTab() {
           </select>
         </SRow>
         <LPair label="العملة" value={s.currency} onChange={(v) => patchSettings({ currency: v })} />
+      </Card>
+
+      <Card title="تطبيق الهاتف / التثبيت (PWA)">
+        {(() => {
+          const pwa = s.pwa ?? {}
+          const patchPwa = (patch: Partial<PwaSettings>) => patchSettings({ pwa: { ...pwa, ...patch } })
+          return (
+            <div className="space-y-3">
+              <SRow label="اسم التطبيق">
+                <input value={pwa.appName ?? ''} onChange={(e) => patchPwa({ appName: e.target.value })} className={inp} placeholder={L(s.siteName)} />
+              </SRow>
+              <SRow label="الاسم المختصر على الشاشة">
+                <input value={pwa.shortName ?? ''} onChange={(e) => patchPwa({ shortName: e.target.value })} className={inp} placeholder={pwa.appName || L(s.siteName)} maxLength={24} />
+              </SRow>
+              <SRow label="وصف التطبيق">
+                <textarea value={pwa.description ?? ''} onChange={(e) => patchPwa({ description: e.target.value })} rows={3} className={inp} />
+              </SRow>
+              <ImageField
+                label="أيقونة الموقع / التطبيق"
+                hint="ارفع صورة مربعة PNG/WebP/JPG بجودة عالية، يفضل 512×512 أو أكبر. تُنشئ أيقونات 192×192 و512×512 ومطبقة maskable والشاشة الرئيسية."
+                image={pwa.icon}
+                onChange={(icon) => patchPwa({ icon })}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SRow label="لون السمة">
+                  <div className="flex gap-2">
+                    <input type="color" value={pwa.themeColor ?? '#14110b'} onChange={(e) => patchPwa({ themeColor: e.target.value })} className="h-9 w-12 cursor-pointer" />
+                    <input value={pwa.themeColor ?? ''} onChange={(e) => patchPwa({ themeColor: e.target.value })} className={inp} dir="ltr" placeholder="#14110b" />
+                  </div>
+                </SRow>
+                <SRow label="لون الخلفية">
+                  <div className="flex gap-2">
+                    <input type="color" value={pwa.backgroundColor ?? '#faf7f1'} onChange={(e) => patchPwa({ backgroundColor: e.target.value })} className="h-9 w-12 cursor-pointer" />
+                    <input value={pwa.backgroundColor ?? ''} onChange={(e) => patchPwa({ backgroundColor: e.target.value })} className={inp} dir="ltr" placeholder="#faf7f1" />
+                  </div>
+                </SRow>
+                <SRow label="وضع العرض">
+                  <select value={pwa.display ?? 'standalone'} onChange={(e) => patchPwa({ display: e.target.value as PwaSettings['display'] })} className={inp}>
+                    <option value="standalone">تطبيق منفصل</option>
+                    <option value="fullscreen">ملء الشاشة</option>
+                    <option value="minimal-ui">واجهة بسيطة</option>
+                    <option value="browser">متصفح</option>
+                  </select>
+                </SRow>
+                <SRow label="الاتجاه">
+                  <select value={pwa.orientation ?? 'portrait'} onChange={(e) => patchPwa({ orientation: e.target.value as PwaSettings['orientation'] })} className={inp}>
+                    <option value="portrait">عمودي</option>
+                    <option value="landscape">أفقي</option>
+                    <option value="any">حسب الجهاز</option>
+                  </select>
+                </SRow>
+                <SRow label="صفحة الفتح">
+                  <input value={pwa.startUrl ?? ''} onChange={(e) => patchPwa({ startUrl: e.target.value })} className={inp} dir="ltr" placeholder="/" />
+                </SRow>
+                <SRow label="نطاق التطبيق">
+                  <input value={pwa.scope ?? ''} onChange={(e) => patchPwa({ scope: e.target.value })} className={inp} dir="ltr" placeholder="/" />
+                </SRow>
+              </div>
+              <p className="text-[11px] leading-5 text-ink-500">
+                يمكن تعديل زر «ثبّت التطبيق» ورسائل المساعدة وخطوات iOS/Android من تبويب «نصوص الواجهة»: install, installTitle, installDesc, installLater, iosHow, andHow. الخطوات تفصل بعلامة |
+              </p>
+            </div>
+          )
+        })()}
       </Card>
 
       <Card title="التواصل">

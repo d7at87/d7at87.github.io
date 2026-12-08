@@ -103,6 +103,10 @@ export function RamCard({ perfume: p, onSelect, onAdd, badge, badgeClass }: Card
   const add = (e: MouseEvent) => {
     e.stopPropagation()
     if (p.soldOut) return
+    if (Array.isArray(p.sizes) && p.sizes.some((s) => s.label.trim())) {
+      onSelect(p) // اختيار الحجم يتم داخل نافذة المنتج
+      return
+    }
     onAdd(p.id)
     setAdded(true)
     if (timer.current !== null) window.clearTimeout(timer.current)

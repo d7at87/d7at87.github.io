@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Download, Menu, Search, ShoppingBag, X } from 'lucide-react'
 import { useSite } from '../cms/store'
-import { isIOSDevice, usePWAInstall } from '../pwa'
+import { applyPWAManifest, isIOSDevice, usePWAInstall } from '../pwa'
 
 interface Props {
   cartCount: number
@@ -32,6 +32,7 @@ export default function Navbar({ cartCount, onCartOpen }: Props) {
   }, [])
 
   const onInstallClick = async () => {
+    await applyPWAManifest(settings, lang)
     const ok = await install()
     if (!ok) setHelpOpen(true)
   }

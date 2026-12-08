@@ -2,7 +2,7 @@ import { useSite } from '../../cms/store'
 import type { Product } from '../../cms/types'
 import { hasExplicitPlacements, inPlacement, productCategoryIds, type PlacementKey } from '../../cms/product'
 import { categoryHref } from '../../catalog'
-import { RamCard, RamDivider, RamLayout, RamViewAll, useStoreSection } from './RamParts'
+import { RamCard, RamDivider, RamLayout, RamTitle, RamViewAll, useStoreSection } from './RamParts'
 
 interface RowProps {
   onSelect: (p: Product) => void
@@ -73,7 +73,7 @@ export function OnSaleRow({ onSelect, onAdd }: RowProps) {
 }
 
 export default function ProductRows({ onSelect, onAdd }: RowProps) {
-  const { data, lang, t } = useSite()
+  const { data, lang, t, L } = useSite()
   const layouts = data.settings.layouts ?? {}
   const visibility = data.settings.visibility ?? {}
   const visible = data.products.filter((p) => !p.hidden)
@@ -113,7 +113,7 @@ export default function ProductRows({ onSelect, onAdd }: RowProps) {
     {
       key: 'gifts',
       title: t('giftSets'),
-      href: '#/collections',
+      href: '#/gifts',
       items: sectionItems(visible, 'gifts', gifts, 4),
       heading: 'light',
     },
@@ -135,7 +135,15 @@ export default function ProductRows({ onSelect, onAdd }: RowProps) {
 
   const rows = allRows.filter((row) => row.items.length > 0 && visibility[row.key] !== false)
 
-  if (rows.length === 0) return null
+  const customSections = (data.settings.customSections ?? [])
+    .filter((sec) => sec.visible !== false && visibility[sec.key] !== false)
+    .map((sec) => ({
+      ...sec,
+      items: sectionItems(visible, sec.key, () => [], 4),
+    }))
+    .filter((sec) => sec.items.length > 0)
+
+  if (rows.length === 0 && customSections.length === 0) return null
 
   return (
     <div className="rm bg-white pb-4">
@@ -168,6 +176,25 @@ export default function ProductRows({ onSelect, onAdd }: RowProps) {
                 </RamLayout>
               </div>
               <RamViewAll href={row.href} label={t('viewAll')} />
+            </div>
+          </section>
+        </div>
+      ))}
+
+      {customSections.map((sec, i) => (
+        <div key={sec.id}>
+          {(rows.length > 0 || i > 0) && <RamDivider />}
+          <section className="py-12 lg:py-14">
+            <div className="rm-container">
+              <RamTitle title={L(sec.title)} sub={sec.subtitle ? L(sec.subtitle) : undefined} />
+              <div className="mt-9">
+                <RamLayout mode={(layouts[sec.key] ?? sec.mode ?? 'grid') as 'rail' | 'grid'}>
+                  {sec.items.map((p) => (
+                    <RamCard key={p.id} perfume={p} onSelect={onSelect} onAdd={onAdd} />
+                  ))}
+                </RamLayout>
+              </div>
+              <RamViewAll href={sec.href || '#/collections'} label={t('viewAll')} />
             </div>
           </section>
         </div>

@@ -1,4 +1,4 @@
-import type { Lang, Product } from './types'
+import type { Lang, Product, ProductSize } from './types'
 
 /** أقسام الواجهة التي يمكن تخصيص ظهور المنتج فيها من لوحة التحكم. */
 export const PLACEMENTS = [
@@ -13,14 +13,14 @@ export const PLACEMENTS = [
   { key: 'blackFriday', ar: 'منتجات الجمعة السوداء', he: 'מוצרי בלאק פריידי' },
 ] as const
 
-export type PlacementKey = (typeof PLACEMENTS)[number]['key']
-
-const PLACEMENT_KEYS = new Set<string>(PLACEMENTS.map((p) => p.key))
+export type PlacementKey = (typeof PLACEMENTS)[number]['key'] | (string & {})
 
 export function cleanPlacements(value: unknown): PlacementKey[] | undefined {
   if (!Array.isArray(value)) return undefined
-  const out = Array.from(new Set(value.filter((v): v is string => typeof v === 'string' && PLACEMENT_KEYS.has(v))))
-  return out.length ? (out as PlacementKey[]) : undefined
+  const out = Array.from(
+    new Set(value.filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim())),
+  )
+  return out.length ? out : undefined
 }
 
 /** كل صور المنتج: الرئيسية أولاً ثم الإضافية، بلا تكرار. */
@@ -67,4 +67,37 @@ export function inPlacement(p: Product, key: PlacementKey): boolean {
 /** اسم القسم بلغة الواجهة. */
 export function placementName(key: PlacementKey, lang: Lang): string {
   return PLACEMENTS.find((p) => p.key === key)?.[lang] ?? key
+}
+
+/** أحجام المنتج غير الفارغة. */
+export function productSizes(p: Product): ProductSize[] {
+  return Array.isArray(p.sizes) ? p.sizes.filter((s) => Boolean(s) && typeof s.label === 'string' && s.label.trim()) : []
+}
+
+/** مفتاح السلة: المنتج وحده أو المنتج + الحجم. */
+export function cartKey(id: string, sizeId?: string): string {
+  return sizeId ? `${id}::${sizeId}` : id
+}
+
+export function parseCartKey(key: string): { id: string; sizeId?: string } {
+  const sep = key.indexOf('::')
+  if (sep === -1) return { id: key }
+  return { id: key.slice(0, sep), sizeId: key.slice(sep + 2) || undefined }
+}
+
+/** الحجم المختار إن وُجد. */
+export function findSize(p: Product, sizeId?: string): ProductSize | undefined {
+  if (!sizeId) return undefined
+  return productSizes(p).find((s) => s.id === sizeId)
+}
+
+/** السعر الفعّال للمنتج أو الحجم. */
+export function sizePrice(p: Product, sizeId?: string): number {
+  return findSize(p, sizeId)?.priceNum ?? p.priceNum
+}
+
+/** السعر قبل الخصم الفعّال. */
+export function sizeOldPrice(p: Product, sizeId?: string): number | undefined {
+  if (!sizeId) return p.oldPriceNum
+  return findSize(p, sizeId)?.oldPriceNum
 }

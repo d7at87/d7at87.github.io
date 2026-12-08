@@ -3,18 +3,19 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Droplets, Flower2, Gem, Minus, Mountain, Plus, ShoppingBag, X } from 'lucide-react'
 import type { Product } from '../cms/types'
 import { useSite } from '../cms/store'
-import { productCategoryIds } from '../cms/product'
+import { productCategoryIds, productSizes } from '../cms/product'
 import ProductGallery from './ProductGallery'
 
 interface Props {
   perfume: Product | null
   onClose: () => void
-  onAdd: (id: string, qty: number) => void
+  onAdd: (id: string, qty: number, sizeId?: string) => void
 }
 
 export default function PerfumeModal({ perfume, onClose, onAdd }: Props) {
   const { t, L, formatPrice, catName, lang } = useSite()
   const [qty, setQty] = useState(1)
+  const [selectedSizeId, setSelectedSizeId] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -34,6 +35,19 @@ export default function PerfumeModal({ perfume, onClose, onAdd }: Props) {
   useEffect(() => {
     setQty(1)
   }, [perfume?.id])
+
+  const sizes = perfume ? productSizes(perfume) : []
+  useEffect(() => {
+    setSelectedSizeId(
+      perfume ? (productSizes(perfume).find((s) => !s.soldOut)?.id ?? productSizes(perfume)[0]?.id) : undefined,
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [perfume?.id, perfume?.sizes?.length])
+
+  const selectedSize = sizes.find((s) => s.id === selectedSizeId) ?? sizes[0]
+  const currentPrice = selectedSize?.priceNum ?? perfume?.priceNum ?? 0
+  const currentOldPrice = selectedSize ? selectedSize.oldPriceNum : perfume?.oldPriceNum
+  const currentSoldOut = Boolean(perfume?.soldOut || selectedSize?.soldOut)
 
   const isPerfume = perfume?.kind !== 'other'
   const rows = perfume && isPerfume
@@ -136,12 +150,36 @@ export default function PerfumeModal({ perfume, onClose, onAdd }: Props) {
                     </div>
                   )}
                   <div className="flex items-baseline gap-2">
-                    {perfume.oldPriceNum && (
-                      <span className="text-sm text-ink-500/70 line-through">{formatPrice(perfume.oldPriceNum)}</span>
+                    {currentOldPrice && (
+                      <span className="text-sm text-ink-500/70 line-through">{formatPrice(currentOldPrice)}</span>
                     )}
-                    <span className="font-royal text-3xl font-bold text-ink-950">{formatPrice(perfume.priceNum)}</span>
+                    <span className="font-royal text-3xl font-bold text-ink-950">{formatPrice(currentPrice)}</span>
                   </div>
                 </div>
+
+                {sizes.length > 0 && (
+                  <div className="mt-5">
+                    <p className="eyebrow mb-2 text-ink-500">اختر الحجم</p>
+                    <div className="flex flex-wrap gap-2">
+                      {sizes.map((size) => (
+                        <button
+                          key={size.id}
+                          type="button"
+                          disabled={size.soldOut}
+                          onClick={() => setSelectedSizeId(size.id)}
+                          className={`border px-3 py-1.5 text-xs font-bold transition ${
+                            selectedSize?.id === size.id
+                              ? 'border-ink-950 bg-ink-950 text-ivory-50'
+                              : 'border-ink-950/15 text-ink-700 hover:border-gold-500'
+                          } disabled:cursor-not-allowed disabled:opacity-40`}
+                        >
+                          {size.label}
+                          {size.priceNum != null && <span className="ms-1 text-[10px] font-normal opacity-70">{formatPrice(size.priceNum)}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="mt-5 flex items-center gap-3">
                   <div className="flex items-center gap-2 bg-white p-1.5 ring-1 ring-ink-950/15">
@@ -162,8 +200,8 @@ export default function PerfumeModal({ perfume, onClose, onAdd }: Props) {
                     </button>
                   </div>
                   <button
-                    onClick={() => onAdd(perfume.id, qty)}
-                    disabled={perfume.soldOut}
+                    onClick={() => onAdd(perfume.id, qty, selectedSize?.id)}
+                    disabled={currentSoldOut}
                     className="flex flex-1 items-center justify-center gap-2 bg-ink-950 py-3.5 text-sm font-bold tracking-wide text-ivory-50 transition hover:bg-gold-600 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ShoppingBag size={17} /> {t('addToCart')}

@@ -27,25 +27,44 @@ export default function FeaturedCollections({ onSelect, onAdd }: FeaturedProps) 
   const featuredProducts = data.products.filter((p) => !p.hidden && p.placements?.includes('featured')).slice(0, 12)
   if (!visible || (cats.length === 0 && featuredProducts.length === 0)) return null
 
-  const tiles = cats.slice(0, 4).map((cat, i) => ({
+  interface FeaturedTile {
+    key: string
+    title: string
+    badge: string
+    href: string
+    image?: string
+    sample?: Product
+  }
+
+  const explicitlySelected = Array.isArray(data.settings.featuredCategoryIds)
+  const selectedCats = explicitlySelected
+    ? (data.settings.featuredCategoryIds ?? [])
+        .map((id) => cats.find((c) => c.id === id))
+        .filter((c): c is (typeof cats)[number] => Boolean(c))
+    : cats.slice(0, 4)
+
+  const tiles: FeaturedTile[] = selectedCats.map((cat, i) => ({
     key: cat.id,
-    title: L(cat.name),
-    badge: BADGES[i] ?? 'ASHOUR',
+    title: L(cat.featuredTitle ?? { ar: '', he: '' }) || L(cat.name),
+    badge: cat.featuredBadge || BADGES[i % BADGES.length] || 'ASHOUR',
     href: categoryHref(cat.id),
     image: cat.image,
     sample: data.products.find((p) => !p.hidden && productCategoryIds(p).includes(cat.id)),
   }))
 
-  const best = data.products.find((p) => !p.hidden && p.isBestSeller) ?? data.products.find((p) => !p.hidden)
-  if (best) {
-    tiles.push({
-      key: 'best',
-      title: t('bestSellers'),
-      badge: 'BEST',
-      href: '#/collections/best',
-      image: undefined,
-      sample: best,
-    })
+  // الاختيار التلقائي القديم يظهر بلاط «الأكثر مبيعاً»؛ الاختيار الصريح يعرض ما اختاره المدير فقط.
+  if (!explicitlySelected) {
+    const best = data.products.find((p) => !p.hidden && p.isBestSeller) ?? data.products.find((p) => !p.hidden)
+    if (best) {
+      tiles.push({
+        key: 'best',
+        title: t('bestSellers'),
+        badge: 'BEST',
+        href: '#/collections/best',
+        image: undefined,
+        sample: best,
+      })
+    }
   }
 
   return (

@@ -1,4 +1,4 @@
-import type { Category, Lang, LText, Notes, Product, Settings, SiteData, VideoItem } from './types'
+import type { Category, Lang, LText, Notes, Product, PwaSettings, Settings, SiteData, VideoItem } from './types'
 import { SEED_BRANDS, SEED_CATEGORIES, SEED_PRODUCTS, SEED_VIDEOS } from './seedCatalog'
 import { SEED_CONTENT, SEED_SETTINGS, SEED_UI } from './seedSite'
 import { cleanPlacements } from './product'
@@ -112,6 +112,27 @@ function normProduct(raw: unknown): Product | null {
   p.imageFit = p.imageFit === 'cover' ? 'cover' : undefined
   p.kind = p.kind === 'other' ? 'other' : undefined
   p.placements = cleanPlacements(p.placements)
+  const rawSizes = Array.isArray(p.sizes) ? (p.sizes as unknown[]) : []
+  const sizeIds = new Set<string>()
+  p.sizes = rawSizes
+    .filter(isObj)
+    .map((s, i) => {
+      const label = str(s.label).trim()
+      let id = str(s.id).trim() || `s-${i + 1}`
+      while (sizeIds.has(id)) id = `${id}-${i + 1}`
+      sizeIds.add(id)
+      const price = Number(s.priceNum)
+      const old = Number(s.oldPriceNum)
+      return {
+        id,
+        label,
+        priceNum: Number.isFinite(price) && price >= 0 ? clamp(price, 0, 1e9, 0) : undefined,
+        oldPriceNum: Number.isFinite(old) && old > 0 ? clamp(old, 0, 1e9, old) : undefined,
+        soldOut: s.soldOut === true ? true : undefined,
+      }
+    })
+    .filter((s) => s.label)
+  if (p.sizes.length === 0) p.sizes = undefined
   const imageScale = Number(p.imageScale)
   p.imageScale = Number.isFinite(imageScale) && imageScale > 0 ? clamp(imageScale, 0.5, 3, 1) : undefined
   p.variant = p.variant === 1 || p.variant === 2 ? p.variant : 0
@@ -129,6 +150,8 @@ function normCategory(raw: unknown): Category | null {
   c.desc = normLText(c.desc)
   c.color = str(c.color, '#d4a24c')
   c.image = typeof c.image === 'string' && c.image.trim() ? c.image : undefined
+  c.featuredBadge = str(c.featuredBadge).trim() || undefined
+  c.featuredTitle = c.featuredTitle && (str(c.featuredTitle.ar).trim() || str(c.featuredTitle.he).trim()) ? normLText(c.featuredTitle) : undefined
   return c
 }
 
@@ -164,6 +187,68 @@ function normSettings(s: Settings): Settings {
     },
     announcementBarVisible: s.announcementBarVisible !== false,
     announcementSpeed: clamp(s.announcementSpeed, 8, 120, 32),
+    customSections: (() => {
+      const ids = new Set<string>()
+      return (Array.isArray(s.customSections) ? s.customSections : []).filter(isObj).map((raw, i) => {
+        const id = str((raw as unknown as Record<string, unknown>).id).trim() || `sec-${i + 1}`
+        const key = str((raw as unknown as Record<string, unknown>).key).trim() || id
+        let uniqueKey = key
+        let n = i + 1
+        while (ids.has(uniqueKey)) {
+          uniqueKey = `${key}-${n}`
+          n += 1
+        }
+        ids.add(uniqueKey)
+        const titleRaw = (raw as unknown as Record<string, unknown>).title
+        const title = normLText(deepMerge({ ar: '', he: '' }, titleRaw))
+        const subtitleRaw = (raw as unknown as Record<string, unknown>).subtitle
+        const subtitle = normLText(deepMerge({ ar: '', he: '' }, subtitleRaw))
+        return {
+          id,
+          key: uniqueKey,
+          title,
+          subtitle: subtitle.ar.trim() || subtitle.he.trim() ? subtitle : undefined,
+          href: str((raw as unknown as Record<string, unknown>).href).trim() || undefined,
+          mode: (raw as unknown as Record<string, unknown>).mode === 'rail' ? 'rail' : 'grid',
+          visible: (raw as unknown as Record<string, unknown>).visible !== false,
+        }
+      })
+    })(),
+    featuredCategoryIds: Array.isArray(s.featuredCategoryIds)
+      ? Array.from(new Set(s.featuredCategoryIds.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim())))
+      : undefined,
+    priceTiles: (() => {
+      const src = isObj(s.priceTiles) ? s.priceTiles : {}
+      const out: NonNullable<Settings['priceTiles']> = {}
+      for (const [key, raw] of Object.entries(src)) {
+        if (!key || !isObj(raw)) continue
+        const titleRaw = raw.title
+        const title = titleRaw ? normLText(deepMerge({ ar: '', he: '' }, titleRaw)) : undefined
+        out[key] = {
+          title: title && (title.ar.trim() || title.he.trim()) ? title : undefined,
+          image: str(raw.image).trim() || undefined,
+          visible: raw.visible !== false ? undefined : false,
+        }
+      }
+      return out
+    })(),
+    pwa: (() => {
+      const src = isObj(s.pwa) ? s.pwa : {}
+      const display = (['standalone', 'fullscreen', 'minimal-ui', 'browser'].includes(str(src.display)) ? str(src.display) : 'standalone') as PwaSettings['display']
+      const orientation = (['any', 'portrait', 'landscape'].includes(str(src.orientation)) ? str(src.orientation) : 'portrait') as PwaSettings['orientation']
+      return {
+        appName: str(src.appName).trim() || undefined,
+        shortName: str(src.shortName).trim() || undefined,
+        description: str(src.description).trim() || undefined,
+        icon: str(src.icon).trim() || undefined,
+        themeColor: str(src.themeColor).trim() || undefined,
+        backgroundColor: str(src.backgroundColor).trim() || undefined,
+        display,
+        orientation,
+        startUrl: str(src.startUrl).trim() || undefined,
+        scope: str(src.scope).trim() || undefined,
+      }
+    })(),
     heroBg: {
       type: s.heroBg.type === 'image' ? 'image' : 'video',
       video: str(s.heroBg.video),

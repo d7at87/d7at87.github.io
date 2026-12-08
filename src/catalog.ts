@@ -1,11 +1,11 @@
 import { lb } from './cms/labels'
 import type { Lang, Product, SiteData } from './cms/types'
-import { inPlacement, productCategoryIds } from './cms/product'
+import { hasExplicitPlacements, inPlacement, productCategoryIds } from './cms/product'
 
-export type Scope = 'all' | 'best' | 'new' | 'sale' | 'category' | 'brand' | 'price'
+export type Scope = 'all' | 'best' | 'new' | 'sale' | 'category' | 'brand' | 'price' | 'gifts'
 
 export interface PageSpec {
-  kind: 'home' | 'list' | 'admin'
+  kind: 'home' | 'list' | 'admin' | 'brands'
   scope?: Scope
   value?: string
 }
@@ -45,6 +45,8 @@ export function parseHash(hash: string): PageSpec {
     if (parts[1] && parts[1] !== 'all') return { kind: 'list', scope: 'category', value: parts[1] }
     return { kind: 'list', scope: 'all' }
   }
+  if (parts[0] === 'gifts') return { kind: 'list', scope: 'gifts' }
+  if (parts[0] === 'brands' && !parts[1]) return { kind: 'brands' }
   if (parts[0] === 'brands' && parts[1]) return { kind: 'list', scope: 'brand', value: parts[1] }
   if (parts[0] === 'price' && parts[1]) {
     if (parts[1] === 'sale') return { kind: 'list', scope: 'sale' }
@@ -62,6 +64,13 @@ export function productsFor(data: SiteData, spec: PageSpec): Product[] {
       return visible.filter((p) => inPlacement(p, 'new'))
     case 'sale':
       return visible.filter((p) => inPlacement(p, 'offers'))
+    case 'gifts': {
+      const explicitlyAssigned = visible.filter((p) => p.placements?.includes('gifts'))
+      if (explicitlyAssigned.length > 0) return explicitlyAssigned
+      return visible.filter(
+        (p) => !hasExplicitPlacements(p) && (/gift|set|coffret/i.test(p.latin) || /هدية|مجموعة/i.test(p.name.ar)),
+      )
+    }
     case 'category':
       return visible.filter((p) => productCategoryIds(p).includes(spec.value ?? ''))
     case 'brand':
@@ -83,6 +92,8 @@ export function pageTitle(spec: PageSpec, data: SiteData, lang: Lang): string {
       return lb('newArrivals', lang)
     case 'sale':
       return lb('onSale', lang)
+    case 'gifts':
+      return lb('giftSets', lang)
     case 'price': {
       const range = PRICE_RANGES.find((r) => r.id === spec.value)
       return range ? lb(range.labelKey, lang) : lb('shopByPrice', lang)

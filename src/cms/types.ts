@@ -11,6 +11,17 @@ export interface Notes {
   base: string[]
 }
 
+export interface ProductSize {
+  id: string
+  /** عنوان الحجم، مثال: 75 مل أو 100 مل أو طقم هدية */
+  label: string
+  /** سعر خاص للحجم؛ إن كان فارغاً يستخدم سعر المنتج */
+  priceNum?: number
+  /** السعر قبل الخصم للحجم (اختياري) */
+  oldPriceNum?: number
+  soldOut?: boolean
+}
+
 export interface Product {
   id: string
   name: LText
@@ -36,6 +47,8 @@ export interface Product {
   kind?: 'perfume' | 'other'
   /** الأقسام التي يظهر فيها المنتج في الواجهة — إن كانت فارغة تُستخدم القواعد التلقائية */
   placements?: string[]
+  /** أحجام/إصدارات المنتج، مثال: 75 مل، 100 مل، طقم هدية */
+  sizes?: ProductSize[]
   description: LText
   notes: { ar: Notes; he: Notes }
   longevity: LText
@@ -51,6 +64,10 @@ export interface Category {
   color: string
   /** صورة اختيارية تظهر في بلاط «مجموعات مختارة» بدل صورة المنتج */
   image?: string
+  /** شارة البلاط في «مجموعات مختارة» (اختياري) */
+  featuredBadge?: string
+  /** عنوان البلاط في «مجموعات مختارة» إن اختلف عن اسم التصنيف */
+  featuredTitle?: LText
 }
 
 export interface VideoItem {
@@ -116,6 +133,36 @@ export interface Content {
   }
 }
 
+export interface CustomSection {
+  id: string
+  /** مفتاح ثابت يستخدمه المنتجات في placements */
+  key: string
+  title: LText
+  subtitle?: LText
+  href?: string
+  mode?: 'rail' | 'grid'
+  visible?: boolean
+}
+
+export interface PriceTile {
+  title?: LText
+  image?: string
+  visible?: boolean
+}
+
+export interface PwaSettings {
+  appName?: string
+  shortName?: string
+  description?: string
+  icon?: string
+  themeColor?: string
+  backgroundColor?: string
+  display?: 'standalone' | 'fullscreen' | 'minimal-ui' | 'browser'
+  orientation?: 'any' | 'portrait' | 'landscape'
+  startUrl?: string
+  scope?: string
+}
+
 export interface Settings {
   siteName: LText
   defaultLang: Lang
@@ -142,6 +189,14 @@ export interface Settings {
   layouts?: Record<string, 'rail' | 'grid'>
   /**إظهار/إخفاء قسم من أقسام المتجر */
   visibility?: Record<string, boolean>
+  /**أقسام منتجات مخصصة، بالترتيب؛ key مستخدم في placements */
+  customSections?: CustomSection[]
+  /**تصنيفات «مجموعات مختارة»: ids مختارة بالترتيب؛ undefined = الاختيار التلقائي */
+  featuredCategoryIds?: string[]
+  /**تخصيص بلاطات «تسوق حسب السعر» بالمعرف (under100, 100-150, ...) */
+  priceTiles?: Record<string, PriceTile>
+  /**تخصيص تطبيق الهاتف القابل للتثبيت */
+  pwa?: PwaSettings
   promo?: { code: string; pct: number }
   /** عند التفعيل ينشر التعديلات تلقائياً (بعد 3 ثوانٍ خلفي) — لخوارزمية النشر. */
   autoPublish?: boolean

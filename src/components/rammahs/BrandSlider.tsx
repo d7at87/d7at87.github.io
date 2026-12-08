@@ -41,7 +41,7 @@ export default function BrandSlider() {
           ))}
         </div>
 
-        <RamOutlineButton href="#/collections" label={t('allBrands')} />
+        <RamOutlineButton href="#/brands" label={t('allBrands')} />
       </div>
     </section>
   )

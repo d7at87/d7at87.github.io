@@ -12,11 +12,13 @@ import FeaturedCollections from './components/rammahs/FeaturedCollections'
 import ShopByPrice from './components/rammahs/ShopByPrice'
 import ProductRows from './components/rammahs/ProductRows'
 import CatalogPage from './components/store/CatalogPage'
+import BrandsPage from './components/store/BrandsPage'
 import Footer from './components/Footer'
 import PerfumeModal from './components/PerfumeModal'
 import CartDrawer from './components/CartDrawer'
 import WhatsAppFloat from './components/WhatsAppFloat'
 import BackgroundFX from './components/BackgroundFX'
+import { applyPWAManifest } from './pwa'
 const Admin = lazy(() => import('./admin/Admin'))
 
 type Cart = Record<string, number>
@@ -30,12 +32,16 @@ function loadCart(): Cart {
 }
 
 function Shell() {
-  const { data } = useSite()
+  const { data, lang } = useSite()
   const [hash, setHash] = useState(() => window.location.hash)
   const [selected, setSelected] = useState<Product | null>(null)
   const [cart, setCart] = useState<Cart>(loadCart)
   const [cartOpen, setCartOpen] = useState(false)
   const spec = parseHash(hash)
+
+  useEffect(() => {
+    void applyPWAManifest(data.settings, lang)
+  }, [data.settings, lang])
 
   useEffect(() => {
     const onHash = () => setHash(window.location.hash)
@@ -77,8 +83,9 @@ function Shell() {
       </Suspense>
     )
 
-  const addToCart = (id: string, qty = 1) => {
-    setCart((c) => ({ ...c, [id]: (c[id] ?? 0) + qty }))
+  const addToCart = (id: string, qty = 1, sizeId?: string) => {
+    const key = sizeId ? `${id}::${sizeId}` : id
+    setCart((c) => ({ ...c, [key]: (c[key] ?? 0) + qty }))
     setSelected(null)
     setCartOpen(true)
   }
@@ -103,6 +110,8 @@ function Shell() {
       <main>
         {spec.kind === 'list' ? (
           <CatalogPage spec={spec} onSelect={setSelected} onAdd={addToCart} />
+        ) : spec.kind === 'brands' ? (
+          <BrandsPage />
         ) : (
           <>
             {/* الواجهة الرئيسية ثم الريلز مباشرة — كما طلبت */}

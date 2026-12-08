@@ -231,7 +231,16 @@ export function SiteProvider({ children }: { children: ReactNode }) {
         })),
       deleteCategory: (id) => {
         if (data.products.some((p) => p.categoryId === id || p.categoryIds?.includes(id))) return false
-        commit((d) => ({ ...d, categories: d.categories.filter((x) => x.id !== id) }))
+        commit((d) => ({
+          ...d,
+          categories: d.categories.filter((x) => x.id !== id),
+          settings: {
+            ...d.settings,
+            featuredCategoryIds: Array.isArray(d.settings.featuredCategoryIds)
+              ? d.settings.featuredCategoryIds.filter((x) => x !== id)
+              : undefined,
+          },
+        }))
         return true
       },
       setBrands: (brands) => commit((d) => ({ ...d, brands })),
